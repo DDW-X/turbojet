@@ -4,6 +4,7 @@ import {
   addBoltedFlange,
   addCutawaySolid,
   addHorizontalSplitFlange,
+  addSensorProbe,
   createBladeRing,
   createForgedRotorDisc,
   type CutawayPair,
@@ -17,10 +18,11 @@ export interface LpCompressorRig {
 }
 
 /**
- * SAE AS755 Stations 2-2.5: High-Density 6-Stage Axial Low-Pressure Compressor (Zero Bypass)
- * - Forged Ti-6Al-4V disc stack clamped by 12 axial through-bolts (tie-rods) & inter-stage spacer rings
- * - DCA transonic twisted blades with dovetail root platforms + abradable casing rub-strip bands
- * - Interlocking stator shroud hooks + double-wall split casing with 6 circumferential stiffening ribs
+ * SAE AS755 Stations 2-2.5: Heavy Thick-Wall 6-Stage Axial Low-Pressure Compressor (Zero Bypass)
+ * - Forged Ti-6Al-4V disc stack (ALL 6 discs with broached dovetail rims & lock plates) clamped by 12 axial through-bolts
+ * - Satin Ti-6Al-4V DCA transonic twisted blades with integral root platforms & dovetail stalks (zero front glare, zero gaps)
+ * - Every stator row cleanly seated into BOTH thick inner shroud rings AND outer casing hook retention rings
+ * - Thick double-wall split casing (44mm structural wall) with 6 circumferential stiffening rings & 12 axial stringers
  * - Inter-stage surge bleed manifold collar with 8 articulated bleed doors, bellcranks & twin hydraulic actuators
  */
 export function buildLpCompressor(
@@ -37,9 +39,10 @@ export function buildLpCompressor(
       createAxialLathe(
         [
           [-1.52, 0.068],
-          [-1.52, 0.184],
-          [-0.74, 0.246],
+          [-1.52, 0.186],
+          [-0.74, 0.248],
           [-0.74, 0.068],
+          [-1.52, 0.068],
         ],
         64
       ),
@@ -47,9 +50,9 @@ export function buildLpCompressor(
     )
   );
 
-  // 12 Axial Rotor Tie-Rods (Through-Bolts clamping all 6 LPC discs together!)
-  const tieRodGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.80, 8).rotateZ(Math.PI / 2);
-  const tieNutGeo = new THREE.CylinderGeometry(0.010, 0.010, 0.016, 6).rotateZ(Math.PI / 2);
+  // 12 Axial Rotor Tie-Rods (Through-Bolts clamping all 6 LPC discs together)
+  const tieRodGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.82, 8).rotateZ(Math.PI / 2);
+  const tieNutGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.018, 6).rotateZ(Math.PI / 2);
   const tieRods = new THREE.InstancedMesh(tieRodGeo, mats.chromeRod, 12);
   const tieNuts = new THREE.InstancedMesh(tieNutGeo, mats.goldCadmium, 24);
   const td = new THREE.Object3D();
@@ -60,10 +63,10 @@ export function buildLpCompressor(
     td.rotation.set(0, 0, 0);
     td.updateMatrix();
     tieRods.setMatrixAt(i, td.matrix);
-    td.position.set(-1.53, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
+    td.position.set(-1.535, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
     td.updateMatrix();
     tieNuts.setMatrixAt(i * 2, td.matrix);
-    td.position.set(-0.73, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
+    td.position.set(-0.725, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
     td.updateMatrix();
     tieNuts.setMatrixAt(i * 2 + 1, td.matrix);
   }
@@ -81,18 +84,38 @@ export function buildLpCompressor(
     const span = tipR - hubR;
     const bladeCount = Math.round(THREE.MathUtils.lerp(28, 44, f));
 
-    // Forged tri-web rotor disc with dovetail rim collar
-    rotorGroup.add(createForgedRotorDisc(xR, 0.068, hubR, 0.052, 0.022, 0.044, mats.titanium, mats, i < 3));
+    // Forged tri-web rotor disc with broached dovetail rim & retention bolts on ALL 6 stages
+    rotorGroup.add(createForgedRotorDisc(xR, 0.068, hubR, 0.054, 0.024, 0.048, mats.titanium, mats, true));
+
+    // Front & Aft Blade-Retaining Lock Rings visibly clamping the blade root platforms onto the disc rim
+    [-0.025, 0.025].forEach((dx) => {
+      rotorGroup.add(
+        new THREE.Mesh(
+          createAxialLathe(
+            [
+              [xR + dx - 0.004, hubR - 0.012],
+              [xR + dx - 0.004, hubR + 0.003],
+              [xR + dx + 0.004, hubR + 0.003],
+              [xR + dx + 0.004, hubR - 0.012],
+              [xR + dx - 0.004, hubR - 0.012],
+            ],
+            56
+          ),
+          mats.titaniumDark
+        )
+      );
+    });
 
     // Inter-stage knife-edge spacer ring between discs
     rotorGroup.add(
       new THREE.Mesh(
         createAxialLathe(
           [
-            [xS - 0.022, hubR - 0.008],
-            [xS - 0.008, hubR + 0.003],
-            [xS + 0.008, hubR + 0.003],
-            [xS + 0.022, hubR - 0.008],
+            [xS - 0.024, hubR - 0.008],
+            [xS - 0.009, hubR + 0.004],
+            [xS + 0.009, hubR + 0.004],
+            [xS + 0.024, hubR - 0.008],
+            [xS - 0.024, hubR - 0.008],
           ],
           56
         ),
@@ -100,63 +123,66 @@ export function buildLpCompressor(
       )
     );
 
-    // DCA Supersonic-Tip Twisted Blades + Individual Root Platforms
+    // Satin Ti-6Al-4V DCA Supersonic-Tip Twisted Blades WITH Integral Root Platforms & Dovetail Stalks
     const rGeo = createParametricAirfoilGeo({
       span,
       chordRoot: THREE.MathUtils.lerp(0.062, 0.044, f),
       chordTip: THREE.MathUtils.lerp(0.056, 0.040, f),
-      thicknessRoot: 0.0074,
-      thicknessTip: 0.0044,
+      thicknessRoot: 0.0076,
+      thicknessTip: 0.0046,
       twistRoot: 0.44,
       twistTip: 0.76,
       isDcaSupersonic: true,
       endBend: true,
+      withRootPlatform: true,
       spanSegs: 7,
       chordSegs: 5,
     });
     rotorGroup.add(
       createBladeRing({
         count: bladeCount,
-        hubR: hubR - 0.002,
+        hubR: hubR - 0.001,
         bladeGeo: rGeo,
-        material: mats.machinedAlum,
+        material: mats.compressorBladeTi,
         xPos: xR,
       })
     );
 
-    // Abradable Rub-Strip Liner Band inside outer casing at rotor plane
+    // Thick Abradable Rub-Strip Liner Band inside outer casing at rotor plane
     addCutawaySolid(
       parent,
       cutawayPairs,
       [
-        [xR - 0.024, tipR + 0.006],
-        [xR + 0.024, tipR + 0.006],
+        [xR - 0.026, tipR + 0.010],
+        [xR + 0.026, tipR + 0.010],
       ],
       [
-        [xR - 0.024, tipR + 0.001],
-        [xR + 0.024, tipR + 0.001],
+        [xR - 0.026, tipR + 0.001],
+        [xR + 0.026, tipR + 0.001],
       ],
       72,
       mats.carbonSeal,
       mats.carbonSeal
     );
 
-    // Stator Vanes + Inner Interlocking Shroud Ring + Outer Hook Retention Ring
+    // Stator Vanes Cleanly Seated into BOTH Thick Inner Shroud Ring AND Outer Casing Hook Ring (zero gap!)
     const sGeo = createParametricAirfoilGeo({
-      span: span - 0.005,
+      span: span + 0.004,
       chordRoot: THREE.MathUtils.lerp(0.052, 0.040, f),
       chordTip: THREE.MathUtils.lerp(0.054, 0.042, f),
-      thicknessRoot: 0.0064,
-      thicknessTip: 0.0054,
+      thicknessRoot: 0.0066,
+      thicknessTip: 0.0056,
       twistRoot: -0.36,
       twistTip: -0.56,
       isDcaSupersonic: true,
+      withRootPlatform: true,
+      withTipShroud: true,
       spanSegs: 6,
       chordSegs: 4,
     });
     const sCut = createBladeRing({
       count: Math.round(THREE.MathUtils.lerp(34, 48, f)),
-      hubR: hubR + 0.004,
+      hubR: hubR + 0.002,
       bladeGeo: sGeo,
       material: mats.darkSteel,
       xPos: xS,
@@ -164,7 +190,7 @@ export function buildLpCompressor(
     });
     const sFull = createBladeRing({
       count: Math.round(THREE.MathUtils.lerp(34, 48, f)),
-      hubR: hubR + 0.004,
+      hubR: hubR + 0.002,
       bladeGeo: sGeo,
       material: mats.darkSteel,
       xPos: xS,
@@ -173,35 +199,51 @@ export function buildLpCompressor(
     parent.add(sCut, sFull);
     cutawayPairs.push({ cut: sCut, full: sFull });
 
-    // Inner & outer stator retention rings
+    // Thick Inner Stator Shroud Ring (clearly holds the inner base of every stator vane!)
     addCutawaySolid(
       parent,
       cutawayPairs,
       [
-        [xS - 0.018, hubR + 0.008],
-        [xS + 0.018, hubR + 0.008],
+        [xS - 0.022, hubR + 0.011],
+        [xS + 0.022, hubR + 0.011],
       ],
       [
-        [xS - 0.018, hubR + 0.002],
-        [xS + 0.018, hubR + 0.002],
+        [xS - 0.022, hubR + 0.001],
+        [xS + 0.022, hubR + 0.001],
       ],
-      68,
+      72,
+      mats.titaniumDark,
+      mats.cutCap
+    );
+    // Thick Outer Stator Retention Hook Ring seated flush against inner casing wall
+    addCutawaySolid(
+      parent,
+      cutawayPairs,
+      [
+        [xS - 0.022, tipR + 0.012],
+        [xS + 0.022, tipR + 0.012],
+      ],
+      [
+        [xS - 0.022, tipR - 0.002],
+        [xS + 0.022, tipR - 0.002],
+      ],
+      72,
       mats.titaniumDark,
       mats.cutCap
     );
 
     // External circumferential casing stiffening rib at each stator stage
-    const rCaseOuter = THREE.MathUtils.lerp(0.490, 0.444, f);
+    const rCaseOuter = THREE.MathUtils.lerp(0.496, 0.448, f);
     addCutawaySolid(
       parent,
       cutawayPairs,
       [
-        [xS - 0.010, rCaseOuter + 0.018],
-        [xS + 0.010, rCaseOuter + 0.018],
+        [xS - 0.012, rCaseOuter + 0.020],
+        [xS + 0.012, rCaseOuter + 0.020],
       ],
       [
-        [xS - 0.010, rCaseOuter],
-        [xS + 0.010, rCaseOuter],
+        [xS - 0.012, rCaseOuter],
+        [xS + 0.012, rCaseOuter],
       ],
       76,
       mats.titaniumDark,
@@ -209,13 +251,13 @@ export function buildLpCompressor(
     );
   }
 
-  // Thick-Walled Outer LPC Split Casing + Torque-Stripe Horizontal Split Flanges + Aft Bolted Flange
+  // Heavy Thick-Walled Outer LPC Split Casing (46mm structural wall) + Horizontal Split Flanges + Aft Bolted Flange
   const lpcPair = addCutawaySolid(
     parent,
     cutawayPairs,
     [
-      [-1.55, 0.494],
-      [-0.72, 0.442],
+      [-1.55, 0.502],
+      [-0.72, 0.448],
     ],
     [
       [-1.55, 0.452],
@@ -225,29 +267,35 @@ export function buildLpCompressor(
     mats.titanium,
     mats.cutCap
   );
-  addBoltedFlange(parent, cutawayPairs, -0.72, 0.400, 0.488, 0.036, 36, mats.titaniumDark, mats);
-  addHorizontalSplitFlange(-1.52, -0.74, 0.492, 0.442, false, lpcPair.cut, mats, true);
-  addHorizontalSplitFlange(-1.52, -0.74, 0.492, 0.442, false, lpcPair.full, mats, true);
-  addHorizontalSplitFlange(-1.52, -0.74, 0.492, 0.442, true, lpcPair.full, mats, true);
+  addBoltedFlange(parent, cutawayPairs, -0.72, 0.400, 0.496, 0.040, 38, mats.titaniumDark, mats);
+  addHorizontalSplitFlange(-1.52, -0.74, 0.498, 0.448, false, lpcPair.cut, mats, true);
+  addHorizontalSplitFlange(-1.52, -0.74, 0.498, 0.448, false, lpcPair.full, mats, true);
+  addHorizontalSplitFlange(-1.52, -0.74, 0.498, 0.448, true, lpcPair.full, mats, true);
+
+  // Inter-stage pressure-tap & vibration instrumentation probes on LPC casing
+  [-1.36, -1.10, -0.84].forEach((px, idx) => {
+    const rProbe = THREE.MathUtils.lerp(0.494, 0.458, idx / 2);
+    addSensorProbe(parent, px, rProbe, THREE.MathUtils.degToRad(-18), mats, 0.028, mats.goldCadmium);
+  });
 
   // Inter-Stage Surge Bleed Collector Manifold + 8 Articulated Bleed Doors + Twin Hydraulic Actuators (x = -0.78)
-  const bleedRing = new THREE.Mesh(new THREE.TorusGeometry(0.460, 0.013, 10, 56).rotateY(Math.PI / 2), mats.anodizedBlue);
+  const bleedRing = new THREE.Mesh(new THREE.TorusGeometry(0.468, 0.015, 10, 56).rotateY(Math.PI / 2), mats.anodizedBlue);
   bleedRing.position.x = -0.78;
   parent.add(bleedRing);
 
   const bleedDoors: THREE.Group[] = [];
-  const bDoorGeo = createFilletedBoxGeo(0.088, 0.012, 0.072, 0.002);
-  const bBellcrankGeo = createFilletedBoxGeo(0.014, 0.030, 0.010, 0.002);
+  const bDoorGeo = createFilletedBoxGeo(0.092, 0.016, 0.076, 0.003);
+  const bBellcrankGeo = createFilletedBoxGeo(0.016, 0.034, 0.012, 0.002);
   for (let d = 0; d < 8; d++) {
     const th = (d / 8) * Math.PI * 2 + 0.18;
     const deg = THREE.MathUtils.radToDeg(th);
     if (deg > 20 && deg < 126) continue;
     const holder = new THREE.Group();
     holder.rotation.x = th;
-    holder.add(new THREE.Mesh(bBellcrankGeo, mats.goldCadmium).translateX(-0.77).translateY(0.466));
+    holder.add(new THREE.Mesh(bBellcrankGeo, mats.goldCadmium).translateX(-0.77).translateY(0.474));
     const pivot = new THREE.Group();
-    pivot.position.set(-0.82, 0.448, 0);
-    pivot.add(new THREE.Mesh(bDoorGeo, mats.machinedAlum).translateX(0.044));
+    pivot.position.set(-0.82, 0.454, 0);
+    pivot.add(new THREE.Mesh(bDoorGeo, mats.machinedAlum).translateX(0.046));
     holder.add(pivot);
     parent.add(holder);
     bleedDoors.push(pivot);
@@ -256,10 +304,10 @@ export function buildLpCompressor(
   // Twin Hydraulic Surge Bleed Actuators at 4 o'clock & 8 o'clock
   [-2.15, -1.0].forEach((ang) => {
     const act = new THREE.Group();
-    act.position.set(-0.84, Math.cos(ang) * 0.495, Math.sin(ang) * 0.495);
+    act.position.set(-0.84, Math.cos(ang) * 0.504, Math.sin(ang) * 0.504);
     act.rotation.x = ang;
-    act.add(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.14, 12).rotateZ(Math.PI / 2), mats.anodizedRed));
-    act.add(new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.09, 8).rotateZ(Math.PI / 2), mats.chromeRod).translateX(0.08));
+    act.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.15, 12).rotateZ(Math.PI / 2), mats.anodizedRed));
+    act.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.10, 8).rotateZ(Math.PI / 2), mats.chromeRod).translateX(0.085));
     parent.add(act);
   });
 

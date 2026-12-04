@@ -8,7 +8,8 @@ export interface ParticleSystemsRig {
 }
 
 /**
- * 400 Glowing Supersonic Ember Streaks + Inlet Shock Condensation Vapor + AGB Oil Mist
+ * 400 Glowing Supersonic Ember Streaks + External Transonic Lip Condensation + AGB Oil Mist
+ * (Zero fake bright haze over the spinning front compressor blades)
  */
 export function createParticleSystems(
   scene: THREE.Scene,
@@ -16,21 +17,21 @@ export function createParticleSystems(
   agbGroup: THREE.Group,
   softSpriteTex: THREE.CanvasTexture
 ): ParticleSystemsRig {
-  // 1. Inlet Shock Condensation Vapor (160 sprites)
-  const VAPOR_COUNT = 160;
+  // 1. Subtle External Transonic Shock-Lip Condensation (ONLY outside cowl lip at Mach 0.90..1.18, never over blades)
+  const VAPOR_COUNT = 72;
   const vaporGeo = new THREE.BufferGeometry();
   const vaporPos = new Float32Array(VAPOR_COUNT * 3);
   const vaporData = Array.from({ length: VAPOR_COUNT }, () => ({
-    x: -3.0 + Math.random() * 1.1,
-    r: 0.24 + Math.random() * 0.24,
+    x: -3.12 + Math.random() * 0.48,
+    r: 0.56 + Math.random() * 0.16,
     ang: Math.random() * Math.PI * 2,
-    spd: 2.5 + Math.random() * 2.5,
+    spd: 1.6 + Math.random() * 1.4,
   }));
   vaporGeo.setAttribute('position', new THREE.BufferAttribute(vaporPos, 3));
   const vaporMat = new THREE.PointsMaterial({
-    size: 0.26,
+    size: 0.11,
     map: softSpriteTex,
-    color: 0xe6f0fa,
+    color: 0xdbe7f4,
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
@@ -50,7 +51,7 @@ export function createParticleSystems(
   }));
   oilGeo.setAttribute('position', new THREE.BufferAttribute(oilPos, 3));
   const oilMat = new THREE.PointsMaterial({
-    size: 0.016,
+    size: 0.014,
     map: softSpriteTex,
     color: 0xd99b42,
     transparent: true,
@@ -90,16 +91,18 @@ export function createParticleSystems(
   scene.add(emberStreaks);
 
   const update = (p: TurbojetPhysicsEngine, dtSim: number, explodeCurrent: number, flirEnabled: boolean): void => {
+    // Only visible externally around the supersonic cowl lip in the narrow transonic Mach 0.90..1.18 regime
+    const transonicBand = smoothstep(0.88, 1.0, p.flightMach) * (1.0 - smoothstep(1.06, 1.22, p.flightMach));
     const condStrength =
-      smoothstep(78, 98, p.n1Pct) * (1.0 - smoothstep(2000, 6000, p.altitudeM)) * (1.0 + 0.5 * smoothstep(0.85, 1.15, p.flightMach));
-    vaporPts.visible = condStrength > 0.03;
+      transonicBand * smoothstep(75, 98, p.n1Pct) * (1.0 - smoothstep(2000, 5500, p.altitudeM));
+    vaporPts.visible = condStrength > 0.04 && !flirEnabled;
     if (vaporPts.visible) {
-      vaporMat.opacity = clamp(condStrength * 0.22, 0, 0.28);
+      vaporMat.opacity = clamp(condStrength * 0.14, 0, 0.16);
       for (let i = 0; i < VAPOR_COUNT; i++) {
         const vd = vaporData[i];
         vd.ang += vd.spd * dtSim;
-        vd.x += 1.2 * dtSim;
-        if (vd.x > -1.65) vd.x = -3.05;
+        vd.x += 1.4 * dtSim;
+        if (vd.x > -2.55) vd.x = -3.12;
         vaporPos[i * 3] = vd.x;
         vaporPos[i * 3 + 1] = Math.cos(vd.ang) * vd.r;
         vaporPos[i * 3 + 2] = Math.sin(vd.ang) * vd.r;

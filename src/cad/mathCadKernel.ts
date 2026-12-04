@@ -45,8 +45,8 @@ export function verifyGearClearance(z1: number, z2: number, moduleM: number, act
   const expectedCenterDist = computeGearCenterDistance(z1, z2, moduleM);
   const rp1 = 0.5 * moduleM * z1;
   const rp2 = 0.5 * moduleM * z2;
-  const ra1 = rp1 + moduleM; // addendum = 1.0 * m
-  const rf2 = rp2 - 1.25 * moduleM; // dedendum = 1.25 * m
+  const ra1 = rp1 + moduleM;
+  const rf2 = rp2 - 1.25 * moduleM;
   const tipToRootClearance = actualCenterDist - (ra1 + rf2);
   const radialBacklashError = Math.abs(actualCenterDist - expectedCenterDist);
   return {
@@ -195,7 +195,10 @@ export function createSmoothSolidCutawayRevolve(
   endGeo.setAttribute('uv', new THREE.Float32BufferAttribute(endUvs, 2));
   endGeo.setIndex(endIdx);
   endGeo.computeVertexNormals();
-  grp.add(new THREE.Mesh(endGeo, bodyMat));
+  const endMesh = new THREE.Mesh(endGeo, bodyMat);
+  endMesh.castShadow = true;
+  endMesh.receiveShadow = true;
+  grp.add(endMesh);
 
   if (!isFull) {
     const capPos: number[] = [];
@@ -222,6 +225,40 @@ export function createSmoothSolidCutawayRevolve(
   }
 
   return grp;
+}
+
+/**
+ * True 6-sided thick-walled solid curved shell segment along X-axis (zero paper-thin edges!).
+ * Ideal for Olympus 593 clamshell reverser buckets, thick curved doors, and shrouded fairings.
+ */
+export function createSolidCurvedShellGroup(
+  rOuter: number,
+  rInner: number,
+  x0: number,
+  x1: number,
+  startAngle: number,
+  arcLength: number,
+  radialSegs: number,
+  outerMat: THREE.Material,
+  edgeMat: THREE.Material,
+  innerMat: THREE.Material
+): THREE.Group {
+  return createSmoothSolidCutawayRevolve(
+    [
+      [x0, rOuter],
+      [x1, rOuter],
+    ],
+    [
+      [x0, rInner],
+      [x1, rInner],
+    ],
+    startAngle,
+    arcLength,
+    radialSegs,
+    outerMat,
+    edgeMat,
+    innerMat
+  );
 }
 
 export function createAxialLathe(points2D: ProfilePoint2D[], segs = 72): THREE.BufferGeometry {
@@ -366,10 +403,45 @@ export interface AirfoilParams {
   endBend?: boolean;
   spanSegs?: number;
   chordSegs?: number;
+  /** Adds an integral machined root platform + dovetail/fir-tree stalk seated cleanly into the disc rim */
+  withRootPlatform?: boolean;
+  /** Adds an integral interlocking tip shroud platform */
+  withTipShroud?: boolean;
+}
+
+function appendBoxToArrays(
+  positions: number[],
+  uvs: number[],
+  indices: number[],
+  cx: number,
+  cy: number,
+  cz: number,
+  sx: number,
+  sy: number,
+  sz: number
+): void {
+  const hx = sx * 0.5;
+  const hy = sy * 0.5;
+  const hz = sz * 0.5;
+  const faces: Array<{ verts: Array<[number, number, number]> }> = [
+    { verts: [[cx - hx, cy - hy, cz + hz], [cx + hx, cy - hy, cz + hz], [cx + hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz + hz]] },
+    { verts: [[cx + hx, cy - hy, cz - hz], [cx - hx, cy - hy, cz - hz], [cx - hx, cy + hy, cz - hz], [cx + hx, cy + hy, cz - hz]] },
+    { verts: [[cx - hx, cy + hy, cz + hz], [cx + hx, cy + hy, cz + hz], [cx + hx, cy + hy, cz - hz], [cx - hx, cy + hy, cz - hz]] },
+    { verts: [[cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz + hz], [cx - hx, cy - hy, cz + hz]] },
+    { verts: [[cx + hx, cy - hy, cz + hz], [cx + hx, cy - hy, cz - hz], [cx + hx, cy + hy, cz - hz], [cx + hx, cy + hy, cz + hz]] },
+    { verts: [[cx - hx, cy - hy, cz - hz], [cx - hx, cy - hy, cz + hz], [cx - hx, cy + hy, cz + hz], [cx - hx, cy + hy, cz - hz]] },
+  ];
+  for (const f of faces) {
+    const base = positions.length / 3;
+    for (const v of f.verts) positions.push(v[0], v[1], v[2]);
+    uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
 }
 
 /**
  * Parametric DCA (Double-Circular-Arc) transonic compressor & NACA turbine airfoil generator
+ * with optional integral machined root platform, dovetail/fir-tree root stalk, and interlocking tip shroud.
  */
 export function createParametricAirfoilGeo(params: AirfoilParams): THREE.BufferGeometry {
   const {
@@ -384,6 +456,8 @@ export function createParametricAirfoilGeo(params: AirfoilParams): THREE.BufferG
     endBend = false,
     spanSegs = 8,
     chordSegs = 6,
+    withRootPlatform = false,
+    withTipShroud = false,
   } = params;
 
   const geo = new THREE.BufferGeometry();
@@ -407,7 +481,6 @@ export function createParametricAirfoilGeo(params: AirfoilParams): THREE.BufferG
       const isUpper = u <= 0.5;
       const s = isUpper ? u * 2.0 : (1.0 - u) * 2.0;
 
-      // DCA (sharp supersonic leading/trailing edge parabolic arc) vs NACA 4-digit subsonic turbine profile
       const yt = isDcaSupersonic
         ? thick * 2.0 * s * (1.0 - s) * 1.15
         : 5.0 * thick * (0.2969 * Math.sqrt(Math.max(0, s)) - 0.126 * s - 0.3516 * s * s + 0.2843 * s * s * s - 0.1015 * s * s * s * s);
@@ -429,8 +502,25 @@ export function createParametricAirfoilGeo(params: AirfoilParams): THREE.BufferG
       indices.push(a, b, d, b, c, d);
     }
   }
+  // Tip cap
   const tipStart = spanSegs * stride;
   for (let j = 1; j < profilePts - 1; j++) indices.push(tipStart, tipStart + j, tipStart + j + 1);
+  // Root cap
+  for (let j = 1; j < profilePts - 1; j++) indices.push(0, j + 1, j);
+
+  if (withRootPlatform) {
+    // Machined blade root platform + dovetail/fir-tree lug seated into rotor disc rim
+    const platChord = chordRoot * 1.06;
+    const platWidth = Math.max(thicknessRoot * 3.1, chordRoot * 0.44);
+    appendBoxToArrays(positions, uvs, indices, 0, 0.001, 0, platChord, 0.007, platWidth);
+    appendBoxToArrays(positions, uvs, indices, 0, -0.008, 0, platChord * 0.86, 0.013, platWidth * 0.62);
+  }
+
+  if (withTipShroud) {
+    const tipChord = chordTip * 1.04;
+    const tipWidth = Math.max(thicknessTip * 3.4, chordTip * 0.48);
+    appendBoxToArrays(positions, uvs, indices, 0, span - 0.001, 0, tipChord, 0.006, tipWidth);
+  }
 
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));

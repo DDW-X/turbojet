@@ -30,12 +30,12 @@ export interface AfterburnerRig {
  * Generates a true thick-walled aerodynamic V-Channel flameholder cross-section
  * (apex facing upstream -X, open V-cavity facing downstream +X to stabilize recirculation flames).
  */
-function createVGutterRingGeo(xApex: number, rCenter: number, depth: number, halfSpan: number, wallT = 0.005): THREE.BufferGeometry {
+function createVGutterRingGeo(xApex: number, rCenter: number, depth: number, halfSpan: number, wallT = 0.0085): THREE.BufferGeometry {
   const pts: ProfilePoint2D[] = [
     [xApex, rCenter],
     [xApex + depth, rCenter + halfSpan],
     [xApex + depth, rCenter + halfSpan - wallT],
-    [xApex + wallT * 1.6, rCenter],
+    [xApex + wallT * 1.65, rCenter],
     [xApex + depth, rCenter - halfSpan + wallT],
     [xApex + depth, rCenter - halfSpan],
     [xApex, rCenter],
@@ -44,13 +44,12 @@ function createVGutterRingGeo(xApex: number, rCenter: number, depth: number, hal
 }
 
 /**
- * SAE AS755 Stations 5-7: High-Density 5-Zone Screech-Lined Afterburner / Reheat Augmenter (J79 / J58 / Olympus 593 Class)
- * - Perforated acoustic exhaust diffuser tailcone & 8 heat-shielded deswirl load struts
- * - 3 TRUE thick-walled V-channel cross-section concentric flameholder rings + 6 radial V-channel gutters + 6 support struts
- * - 18 multi-part radial fuel spraybars (bolted flange, check valve, hex B-nut, braided pigtail)
- * - 3 external circumferential high-pressure reheat fuel manifold rings (Pilot, Main-1, Main-2) + ABFCU & dump valve
- * - Double-wall perforated corrugated acoustic screech liner on 24 radial cooling-air standoff clips
- * - 4 external structural stiffening rings on thermal-blanket-wrapped augmenter duct + AB torch igniter
+ * SAE AS755 Stations 5-7: Heavy Thick-Wall 5-Zone Screech-Lined Afterburner / Reheat Augmenter
+ * - TRUE thick-walled cutaway solid exhaust diffuser tailcone with 3 internal acoustic baffle bulkheads & cooling duct
+ * - 8 heat-shielded deswirl load struts seated cleanly into inner & outer rings
+ * - 3 TRUE thick-walled (8.5mm) V-channel concentric flameholder rings + 6 radial V-channel gutters + bolted gussets
+ * - 18 multi-part radial fuel spraybars (bolted flange, check valve, hex B-nut, braided pigtail) + 3 zone manifold rings + ABFCU
+ * - Thick double-wall perforated corrugated acoustic screech liner (18mm wall) on 24 radial cooling-air standoff clips
  */
 export function buildAfterburner(
   parent: THREE.Group,
@@ -60,44 +59,82 @@ export function buildAfterburner(
   fuelSpray: FuelSprayShaderSet,
   sparkRigs: SparkArcEntry[]
 ): AfterburnerRig {
-  // 1. Perforated Acoustic Exhaust Diffuser Tailcone (x = 1.56 to 2.04) & 8 Heat-Shielded Deswirl Struts
-  const conePts = resampleProfileSpline(
+  // 1. Thick-Walled Cutaway Solid Exhaust Diffuser Tailcone (x = 1.56 to 2.04) with Internal Acoustic Baffle Bulkheads!
+  const coneOuter = resampleProfileSpline(
     [
-      [1.56, 0.218],
-      [1.72, 0.192],
-      [1.88, 0.120],
-      [1.98, 0.048],
-      [2.04, 0.008],
+      [1.56, 0.222],
+      [1.72, 0.196],
+      [1.88, 0.124],
+      [1.98, 0.054],
+      [2.04, 0.012],
     ],
     44
   );
-  parent.add(new THREE.Mesh(createAxialLathe(conePts, 72), mats.abScreechLinerHot));
-  // Diffuser bullet stiffening ring
-  parent.add(new THREE.Mesh(new THREE.TorusGeometry(0.192, 0.008, 8, 48).rotateY(Math.PI / 2), mats.heatTemperedInconel).translateX(1.72));
+  const coneInner = resampleProfileSpline(
+    [
+      [1.56, 0.198],
+      [1.72, 0.172],
+      [1.88, 0.102],
+      [1.98, 0.034],
+      [2.04, 0.004],
+    ],
+    44
+  );
+  addCutawaySolid(parent, cutawayPairs, coneOuter, coneInner, 76, mats.abScreechLinerHot, mats.cutCap, mats.titaniumDark);
 
+  // 3 Internal Structural Acoustic Baffle Bulkheads + Central Cooling-Air Supply Duct inside Tailcone
+  [
+    { x: 1.64, r: 0.184 },
+    { x: 1.78, r: 0.146 },
+    { x: 1.90, r: 0.092 },
+  ].forEach((b) => {
+    parent.add(
+      new THREE.Mesh(
+        createAxialLathe(
+          [
+            [b.x - 0.008, 0.022],
+            [b.x - 0.008, b.r],
+            [b.x + 0.008, b.r],
+            [b.x + 0.008, 0.022],
+            [b.x - 0.008, 0.022],
+          ],
+          44
+        ),
+        mats.titaniumDark
+      )
+    );
+  });
+  parent.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.42, 16).rotateZ(Math.PI / 2), mats.machinedAlum).translateX(1.77));
+
+  // Diffuser bullet stiffening ring
+  parent.add(new THREE.Mesh(new THREE.TorusGeometry(0.198, 0.009, 8, 48).rotateY(Math.PI / 2), mats.heatTemperedInconel).translateX(1.72));
+
+  // 8 Heat-Shielded Deswirl Load Struts Seated Cleanly Between Tailcone & Outer Duct
   const strutGeo = createParametricAirfoilGeo({
-    span: 0.226,
-    chordRoot: 0.135,
-    chordTip: 0.140,
-    thicknessRoot: 0.024,
-    thicknessTip: 0.020,
+    span: 0.244,
+    chordRoot: 0.140,
+    chordTip: 0.146,
+    thicknessRoot: 0.026,
+    thicknessTip: 0.022,
     twistRoot: -0.18,
     twistTip: -0.06,
+    withRootPlatform: true,
+    withTipShroud: true,
     spanSegs: 6,
     chordSegs: 5,
   });
-  const sCut = createBladeRing({ count: 8, hubR: 0.212, bladeGeo: strutGeo, material: mats.heatTemperedInconel, xPos: 1.66, cutawayOnly: true });
-  const sFull = createBladeRing({ count: 8, hubR: 0.212, bladeGeo: strutGeo, material: mats.heatTemperedInconel, xPos: 1.66, cutawayOnly: false });
+  const sCut = createBladeRing({ count: 8, hubR: 0.210, bladeGeo: strutGeo, material: mats.heatTemperedInconel, xPos: 1.66, cutawayOnly: true });
+  const sFull = createBladeRing({ count: 8, hubR: 0.210, bladeGeo: strutGeo, material: mats.heatTemperedInconel, xPos: 1.66, cutawayOnly: false });
   parent.add(sCut, sFull);
   cutawayPairs.push({ cut: sCut, full: sFull });
 
-  // 2. Thick-Walled Outer Augmenter Duct + Dimpled Thermal Blanket + 4 Stiffening Rings + Double-Wall Screech Liner
+  // 2. Heavy Thick-Walled Outer Augmenter Duct (36mm wall) + Dimpled Thermal Blanket + 4 Stiffening Rings + Thick Screech Liner
   addCutawaySolid(
     parent,
     cutawayPairs,
     [
-      [1.56, 0.486],
-      [2.76, 0.486],
+      [1.56, 0.492],
+      [2.76, 0.492],
     ],
     [
       [1.56, 0.456],
@@ -111,29 +148,29 @@ export function buildAfterburner(
     parent,
     cutawayPairs,
     [
-      [1.64, 0.494],
-      [2.68, 0.494],
+      [1.64, 0.502],
+      [2.68, 0.502],
     ],
     [
-      [1.64, 0.486],
-      [2.68, 0.486],
+      [1.64, 0.492],
+      [2.68, 0.492],
     ],
     88,
     mats.dimpledBlanket,
     mats.cutCap
   );
-  // 4 External Structural Stiffening Rings along Augmenter Duct
+  // 4 Heavy External Structural Stiffening Rings along Augmenter Duct
   [1.72, 2.04, 2.36, 2.64].forEach((rx) => {
     addCutawaySolid(
       parent,
       cutawayPairs,
       [
-        [rx - 0.014, 0.514],
-        [rx + 0.014, 0.514],
+        [rx - 0.016, 0.524],
+        [rx + 0.016, 0.524],
       ],
       [
-        [rx - 0.014, 0.492],
-        [rx + 0.014, 0.492],
+        [rx - 0.016, 0.500],
+        [rx + 0.016, 0.500],
       ],
       80,
       mats.titaniumDark,
@@ -141,57 +178,57 @@ export function buildAfterburner(
     );
   });
 
-  // Floating Perforated Corrugated Acoustic Screech Liner (cooling annulus between r=0.444 and r=0.456)
+  // Thick Floating Perforated Corrugated Acoustic Screech Liner (18mm wall, cooling annulus between r=0.446 and r=0.456)
   addCutawaySolid(
     parent,
     cutawayPairs,
     [
-      [1.76, 0.444],
-      [2.74, 0.444],
+      [1.76, 0.446],
+      [2.74, 0.446],
     ],
     [
-      [1.76, 0.434],
-      [2.74, 0.434],
+      [1.76, 0.428],
+      [2.74, 0.428],
     ],
     92,
     mats.abScreechLinerHot,
     mats.cutCap
   );
   // 24 Radial Cooling-Air Standoff Clips supporting the screech liner inside the outer duct
-  const clipGeo = createFilletedBoxGeo(0.032, 0.016, 0.014, 0.002);
+  const clipGeo = createFilletedBoxGeo(0.036, 0.020, 0.016, 0.002);
   [1.92, 2.28, 2.60].forEach((cx) => {
     for (let i = 0; i < 8; i++) {
       const th = (i / 8) * Math.PI * 2;
       const deg = THREE.MathUtils.radToDeg(th);
       if (deg > 18 && deg < 128) continue;
       const clip = new THREE.Mesh(clipGeo, mats.machinedAlum);
-      clip.position.set(cx, Math.cos(th) * 0.450, Math.sin(th) * 0.450);
+      clip.position.set(cx, Math.cos(th) * 0.452, Math.sin(th) * 0.452);
       clip.rotation.x = th;
       parent.add(clip);
     }
   });
 
-  addBoltedFlange(parent, cutawayPairs, 2.76, 0.434, 0.530, 0.038, 40, mats.heatTemperedInconel, mats);
+  addBoltedFlange(parent, cutawayPairs, 2.76, 0.428, 0.538, 0.042, 42, mats.heatTemperedInconel, mats);
 
-  // 3. Three TRUE V-Channel Cross-Section Concentric Flameholder Rings + 6 Radial V-Gutters + 6 Support Struts
+  // 3. Three TRUE Thick-Walled (8.5mm) V-Channel Concentric Flameholder Rings + 6 Radial V-Gutters + Expansion Collars
   const vGutterGrp = new THREE.Group();
   [
-    { r: 0.155, x: 1.98, depth: 0.044, halfSpan: 0.022 },
-    { r: 0.268, x: 1.95, depth: 0.052, halfSpan: 0.026 },
-    { r: 0.372, x: 1.92, depth: 0.056, halfSpan: 0.028 },
+    { r: 0.155, x: 1.98, depth: 0.048, halfSpan: 0.024 },
+    { r: 0.268, x: 1.95, depth: 0.056, halfSpan: 0.028 },
+    { r: 0.370, x: 1.92, depth: 0.060, halfSpan: 0.030 },
   ].forEach((ring) => {
-    vGutterGrp.add(new THREE.Mesh(createVGutterRingGeo(ring.x, ring.r, ring.depth, ring.halfSpan, 0.0055), mats.abVGutterHot));
+    vGutterGrp.add(new THREE.Mesh(createVGutterRingGeo(ring.x, ring.r, ring.depth, ring.halfSpan, 0.0085), mats.abVGutterHot));
   });
 
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const radGutter = new THREE.Mesh(createFilletedBoxGeo(0.050, 0.30, 0.022, 0.003), mats.abVGutterHot);
+    const radGutter = new THREE.Mesh(createFilletedBoxGeo(0.056, 0.31, 0.026, 0.004), mats.abVGutterHot);
     radGutter.position.set(1.96, Math.cos(a) * 0.285, Math.sin(a) * 0.285);
     radGutter.rotation.x = a;
     vGutterGrp.add(radGutter);
 
     // Thermal expansion mounting collar on outer liner wall
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.032, 10), mats.titaniumDark);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.020, 0.038, 12), mats.titaniumDark);
     collar.position.set(1.96, Math.cos(a) * 0.436, Math.sin(a) * 0.436);
     collar.rotation.x = a;
     vGutterGrp.add(collar);
@@ -199,9 +236,9 @@ export function buildAfterburner(
   parent.add(vGutterGrp);
 
   // 4. 18 Multi-Part Radial Fuel Spraybars (Flange, Check Valve, Hex B-Nut, Braided Pigtail) + 3 High-Pressure Manifold Rings
-  const sprayBarGeo = new THREE.CylinderGeometry(0.0062, 0.0046, 0.31, 10);
-  const sprayFlangeGeo = createFilletedBoxGeo(0.028, 0.010, 0.036, 0.003);
-  const checkValveGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.026, 6);
+  const sprayBarGeo = new THREE.CylinderGeometry(0.0072, 0.0052, 0.32, 10);
+  const sprayFlangeGeo = createFilletedBoxGeo(0.032, 0.014, 0.040, 0.003);
+  const checkValveGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.030, 6);
   const spraySheetGeo = new THREE.PlaneGeometry(0.15, 0.28).translate(0.075, 0, 0);
   const spraySheetInst = new THREE.InstancedMesh(spraySheetGeo, fuelSpray.abSpraySheetMat, 18);
   spraySheetInst.userData.excludeFromFit = true;
@@ -216,20 +253,19 @@ export function buildAfterburner(
 
     if (!(deg > 20 && deg < 126)) {
       const unit = new THREE.Group();
-      unit.position.set(1.84, cy * 0.486, cz * 0.486);
+      unit.position.set(1.84, cy * 0.494, cz * 0.494);
       unit.rotation.x = th;
-      unit.add(new THREE.Mesh(sprayBarGeo, mats.machinedAlum).translateY(-0.18));
-      unit.add(new THREE.Mesh(sprayFlangeGeo, mats.titaniumDark).translateY(0.006));
-      unit.add(new THREE.Mesh(checkValveGeo, mats.goldCadmium).translateY(0.024));
+      unit.add(new THREE.Mesh(sprayBarGeo, mats.machinedAlum).translateY(-0.185));
+      unit.add(new THREE.Mesh(sprayFlangeGeo, mats.titaniumDark).translateY(0.008));
+      unit.add(new THREE.Mesh(checkValveGeo, mats.goldCadmium).translateY(0.028));
       parent.add(unit);
 
-      // Braided stainless pigtail connecting check valve to its assigned zone manifold ring
       const pCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(zoneRingX, cy * 0.526, cz * 0.526),
-        new THREE.Vector3((zoneRingX + 1.84) * 0.5, cy * 0.542, cz * 0.542),
-        new THREE.Vector3(1.84, cy * 0.514, cz * 0.514),
+        new THREE.Vector3(zoneRingX, cy * 0.534, cz * 0.534),
+        new THREE.Vector3((zoneRingX + 1.84) * 0.5, cy * 0.550, cz * 0.550),
+        new THREE.Vector3(1.84, cy * 0.522, cz * 0.522),
       ]);
-      parent.add(new THREE.Mesh(new THREE.TubeGeometry(pCurve, 8, 0.0042, 6, false), mats.braidedStainless));
+      parent.add(new THREE.Mesh(new THREE.TubeGeometry(pCurve, 8, 0.0048, 6, false), mats.braidedStainless));
     }
 
     sd.position.set(1.85, cy * 0.28, cz * 0.28);
@@ -246,12 +282,12 @@ export function buildAfterburner(
       parent,
       cutawayPairs,
       [
-        [mx - 0.012, 0.530],
-        [mx + 0.012, 0.530],
+        [mx - 0.013, 0.538],
+        [mx + 0.013, 0.538],
       ],
       [
-        [mx - 0.012, 0.508],
-        [mx + 0.012, 0.508],
+        [mx - 0.013, 0.514],
+        [mx + 0.013, 0.514],
       ],
       80,
       idx === 1 ? mats.goldCadmium : mats.braidedStainless,
@@ -261,32 +297,32 @@ export function buildAfterburner(
 
   // Afterburner Fuel Control Unit (ABFCU) + Pressurizing & Dump Valve Block + Feeder Pipes
   const abValve = new THREE.Group();
-  abValve.position.set(1.84, -0.565, -0.15);
-  abValve.add(new THREE.Mesh(createFilletedBoxGeo(0.24, 0.095, 0.13, 0.012), mats.titaniumDark));
-  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.075, 14), mats.anodizedRed).translateX(-0.065).translateY(-0.055));
-  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.070, 14), mats.anodizedBlue).translateX(0.0).translateY(-0.055));
-  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.065, 14), mats.goldCadmium).translateX(0.065).translateY(-0.055));
+  abValve.position.set(1.84, -0.575, -0.15);
+  abValve.add(new THREE.Mesh(createFilletedBoxGeo(0.26, 0.105, 0.14, 0.012), mats.titaniumDark));
+  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.080, 14), mats.anodizedRed).translateX(-0.070).translateY(-0.060));
+  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.075, 14), mats.anodizedBlue).translateX(0.0).translateY(-0.060));
+  abValve.add(new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.070, 14), mats.goldCadmium).translateX(0.070).translateY(-0.060));
   parent.add(abValve);
 
   addPipeWithFittings(
     parent,
     [
-      [1.84, -0.56, -0.10],
-      [1.84, -0.53, -0.02],
-      [1.76, -0.52, 0.04],
+      [1.84, -0.57, -0.10],
+      [1.84, -0.54, -0.02],
+      [1.76, -0.53, 0.04],
     ],
-    0.010,
+    0.011,
     mats.braidedStainless,
     mats
   );
 
   // 5. Dedicated Afterburner Catalytic / Spark Torch Igniter (x = 1.92, 136 deg hero cutaway edge)
-  createSparkIgniterAssembly(1.92, THREE.MathUtils.degToRad(136), 0.486, parent, mats, sparkRigs, true);
+  createSparkIgniterAssembly(1.92, THREE.MathUtils.degToRad(136), 0.492, parent, mats, sparkRigs, true);
 
   // 6. 40-Step Volumetric Multi-Zone Reheat Flame Proxy Volume (x = 1.96..2.84)
   const volOut: Array<[number, number]> = [
-    [1.96, 0.426],
-    [2.84, 0.426],
+    [1.96, 0.422],
+    [2.84, 0.422],
   ];
   const volIn: Array<[number, number]> = [
     [1.96, 0.012],

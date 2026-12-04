@@ -3,6 +3,7 @@ import { IGB_APEX_X, Z_IGB_N2 } from '../config/constants';
 import type { MaterialLibrary } from '../materials/materialLibrary';
 import {
   addCutawaySolid,
+  addPipeWithFittings,
   addSensorProbe,
   createForgedRotorDisc,
   type CutawayPair,
@@ -28,7 +29,8 @@ export interface ShaftsBearingsRig {
 
 /**
  * Coaxial N1 (Maraging-300) & N2 (Inconel 718) Shafts, Axial Thrust Balance Piston,
- * Phonic Speed Wheels with Magnetic Pickups, and 6 Precision Windowed-Bronze Epicyclic Bearings.
+ * Phonic Speed Wheels with Magnetic Pickups, 6 Precision Windowed-Bronze Epicyclic Bearings,
+ * AND 3 Thick-Walled Cutaway Bearing Sump Housings with Oil Supply/Scavenge Plumbing.
  */
 export function buildShaftsBearings(
   parent: THREE.Group,
@@ -51,6 +53,7 @@ export function buildShaftsBearings(
           [1.32, 0.068],
           [1.64, 0.068],
           [1.64, 0.001],
+          [-1.62, 0.001],
         ],
         48
       ),
@@ -59,7 +62,7 @@ export function buildShaftsBearings(
   );
   // Splined couplings
   [-1.45, 1.38].forEach((sx) =>
-    n1Shaft.add(new THREE.Mesh(createExactInvoluteGearGeo(24, 0.0052, 0.038, 0.050), mats.machinedAlumAO).translateX(sx))
+    n1Shaft.add(new THREE.Mesh(createExactInvoluteGearGeo(24, 0.0052, 0.042, 0.050), mats.machinedAlumAO).translateX(sx))
   );
   parent.add(n1Shaft);
 
@@ -87,10 +90,10 @@ export function buildShaftsBearings(
     )
   );
   // Axial Thrust Balance-Piston Seal Disc on N2 shaft
-  n2Shaft.add(createForgedRotorDisc(0.28, 0.118, 0.205, 0.024, 0.012, 0.022, mats.titanium, mats));
+  n2Shaft.add(createForgedRotorDisc(0.28, 0.118, 0.205, 0.026, 0.014, 0.024, mats.titanium, mats, true));
 
   // Phonic Speed Wheel + Magnetic N1/N2 Speed Pickups
-  n2Shaft.add(new THREE.Mesh(createExactInvoluteGearGeo(28, 0.0096, 0.018, 0.116), mats.machinedAlumAO).translateX(-0.66));
+  n2Shaft.add(new THREE.Mesh(createExactInvoluteGearGeo(28, 0.0096, 0.020, 0.116), mats.machinedAlumAO).translateX(-0.66));
   addSensorProbe(parent, -0.66, 0.175, THREE.MathUtils.degToRad(-25), mats, 0.024, mats.anodizedBlue);
   addSensorProbe(parent, -1.46, 0.125, THREE.MathUtils.degToRad(-30), mats, 0.024, mats.anodizedBlue);
 
@@ -103,7 +106,43 @@ export function buildShaftsBearings(
   n2Shaft.add(n2Bevel);
   parent.add(n2Shaft);
 
-  // 3. All 6 Precision Aerospace Windowed-Bronze Epicyclic Bearings
+  // 3. Three Thick-Walled Cutaway Internal Bearing Sump Housings & Oil Supply/Scavenge Conduits
+  [
+    { x0: -1.62, x1: -1.48, rIn: 0.132, rOut: 0.156 }, // Front #1 Sump
+    { x0: 0.24, x1: 0.39, rIn: 0.188, rOut: 0.212 },   // Mid #3 Sump
+    { x0: 1.50, x1: 1.66, rIn: 0.142, rOut: 0.170 },   // Aft #6 Sump
+  ].forEach((sump) => {
+    addCutawaySolid(
+      parent,
+      cutawayPairs,
+      [
+        [sump.x0, sump.rOut],
+        [sump.x1, sump.rOut],
+      ],
+      [
+        [sump.x0, sump.rIn],
+        [sump.x1, sump.rIn],
+      ],
+      68,
+      mats.titaniumDark,
+      mats.cutCap,
+      mats.darkSteel
+    );
+  });
+  // Internal pressurized oil supply & scavenge return conduits routed to rear sump
+  addPipeWithFittings(
+    parent,
+    [
+      [0.32, -0.21, -0.04],
+      [0.92, -0.20, -0.04],
+      [1.56, -0.17, -0.04],
+    ],
+    0.009,
+    mats.goldCadmium,
+    mats
+  );
+
+  // 4. All 6 Precision Aerospace Windowed-Bronze Epicyclic Bearings
   const bearingsCfg: Array<{
     x: number;
     rIn: number;
@@ -126,7 +165,7 @@ export function buildShaftsBearings(
     const { x, rIn, rOut, type, count, shaft, carbon, damper } = cfg;
     const rMid = (rIn + rOut) * 0.5;
     const elemR = (rOut - rIn) * 0.34;
-    const halfW = 0.024;
+    const halfW = 0.025;
 
     // Inner raceway + locknut
     parent.add(
@@ -171,7 +210,7 @@ export function buildShaftsBearings(
     const cageGroup = new THREE.Group();
     cageGroup.position.set(x, 0, 0);
     const railOffset = elemR * 0.96;
-    const railW = 0.0044;
+    const railW = 0.0046;
     const railPts: Array<[number, number]> = [
       [-railW * 0.5, rMid - elemR * 0.42],
       [-railW * 0.5, rMid + elemR * 0.42],
@@ -214,7 +253,7 @@ export function buildShaftsBearings(
     epicyclicBearings.push({ group: cageGroup, shaft, rIn, rOut });
 
     // Oil-jet delivery nozzle
-    const jetTube = new THREE.Mesh(new THREE.CylinderGeometry(0.0026, 0.0032, 0.04, 8).rotateZ(0.45), mats.goldCadmium);
+    const jetTube = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0034, 0.044, 8).rotateZ(0.45), mats.goldCadmium);
     jetTube.position.set(x - halfW - 0.016, -(rMid + 0.011), 0);
     parent.add(jetTube);
 
@@ -240,16 +279,16 @@ export function buildShaftsBearings(
         parent,
         cutawayPairs,
         [
-          [x - 0.026, rOut + 0.014],
-          [x + 0.026, rOut + 0.014],
+          [x - 0.026, rOut + 0.016],
+          [x + 0.026, rOut + 0.016],
         ],
         [
           [x - 0.026, rOut + 0.004],
           [x + 0.026, rOut + 0.004],
         ],
         64,
-        mats.goldCadmium,
-        mats.cutCap
+        mats.copperGasket,
+        mats.copperGasket
       );
     }
   });

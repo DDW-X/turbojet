@@ -37,9 +37,9 @@ export interface AgbDressingsRig {
 /**
  * Conformal Slim Bottom-Mounted Cast-Magnesium AGB + Exact m=4.0mm Phase-Locked Involute Spur Train
  * + 6 Accessories (ATS, Main HMU, High-Flow AB Fuel Pump, Finned IDG, Lube/Scavenge Pump, Hydraulic Pump)
- * + Oil Tank with Translucent Amber Sight Glass, Spin-On Filter, Finned FOHE, 3 Bayonet MCDs,
- *   Dual-Channel FADEC/DEEC, Twin 20,000V Ignition Exciters, NASA GLENN // STJ-593X APEX Data Plate
- * + Sleek Supersonic Outer Shroud & Hinged Service Panels (NO bulky subsonic fan nacelle!)
+ * + Finned Dual-Channel FADEC/DEEC with 4 Mil-Spec Cannon Connectors & Braided Avionics Harness Matrix
+ * + Hydraulic Supply/Return Loops to Con-Di Nozzle Actuators + High-Pressure Fuel & Oil Plumbing
+ * + Sleek Supersonic Outer Shroud & Hinged Service Panels (ZERO bulky subsonic fan nacelle!)
  */
 export function buildAgbDressings(
   agbParent: THREE.Group,
@@ -47,7 +47,7 @@ export function buildAgbDressings(
   mats: MaterialLibrary
 ): AgbDressingsRig {
   const AGB_GEAR_X = -0.92;
-  const m = AGB_GEAR_MODULE_M; // Exact 4.0 mm module
+  const m = AGB_GEAR_MODULE_M;
   const TGB_APEX_Y = -0.62;
   const R_igb1 = 0.140;
   const R_igb2 = 0.105;
@@ -58,7 +58,7 @@ export function buildAgbDressings(
 
   // Radial Tower Shaft Housing & Bevel Gear Drive from N2
   agbParent.add(
-    new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.44, 20), mats.titaniumDark)
+    new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.040, 0.44, 20), mats.titaniumDark)
       .translateX(IGB_APEX_X)
       .translateY(-0.38)
   );
@@ -173,7 +173,7 @@ export function buildAgbDressings(
   // (1) Pneumatic Air Turbine Starter (ATS) with sculpted volute (g3)
   const atsGrp = new THREE.Group();
   atsGrp.position.set(AGB_GEAR_X - 0.22, g3.y, g3.z);
-  atsGrp.add(new THREE.Mesh(createAxialLathe([[-0.12, 0.042], [-0.09, 0.066], [0.05, 0.070], [0.10, 0.048]], 24), mats.machinedAlum));
+  atsGrp.add(new THREE.Mesh(createAxialLathe([[-0.12, 0.042], [-0.09, 0.066], [0.05, 0.070], [0.10, 0.048], [-0.12, 0.042]], 24), mats.machinedAlum));
   atsGrp.add(new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.018, 12, 24).rotateY(Math.PI / 2), mats.titaniumDark).translateX(-0.03));
   agbParent.add(atsGrp);
 
@@ -190,7 +190,7 @@ export function buildAgbDressings(
   // (4) Finned Integrated Drive Generator (IDG) (g5)
   const idgGrp = new THREE.Group();
   idgGrp.position.set(AGB_GEAR_X - 0.22, g5.y, g5.z);
-  idgGrp.add(new THREE.Mesh(createAxialLathe([[-0.11, 0.052], [-0.08, 0.068], [0.08, 0.068], [0.10, 0.050]], 24), mats.darkSteel));
+  idgGrp.add(new THREE.Mesh(createAxialLathe([[-0.11, 0.052], [-0.08, 0.068], [0.08, 0.068], [0.10, 0.050], [-0.11, 0.052]], 24), mats.darkSteel));
   for (let f = -0.06; f <= 0.06; f += 0.020) {
     idgGrp.add(new THREE.Mesh(new THREE.TorusGeometry(0.070, 0.0035, 6, 18).rotateY(Math.PI / 2), mats.titaniumDark).translateX(f));
   }
@@ -206,7 +206,7 @@ export function buildAgbDressings(
 
   // (6) Engine-Driven Hydraulic Pump (EDP) for Con-Di A8/A9 Nozzle (g4)
   agbParent.add(
-    new THREE.Mesh(createAxialLathe([[-0.09, 0.038], [-0.07, 0.048], [0.08, 0.048], [0.10, 0.036]], 20), mats.anodizedBlue)
+    new THREE.Mesh(createAxialLathe([[-0.09, 0.038], [-0.07, 0.048], [0.08, 0.048], [0.10, 0.036], [-0.09, 0.038]], 20), mats.anodizedBlue)
       .translateX(AGB_GEAR_X - 0.20)
       .translateY(g4.y)
       .translateZ(g4.z)
@@ -216,7 +216,7 @@ export function buildAgbDressings(
   const tankGrp = new THREE.Group();
   tankGrp.position.set(-1.18, -0.52, -0.34);
   tankGrp.rotation.x = 0.48;
-  tankGrp.add(new THREE.Mesh(createAxialLathe([[-0.14, 0.036], [-0.12, 0.082], [0.11, 0.085], [0.15, 0.054]], 24).rotateZ(Math.PI / 2), mats.machinedAlum));
+  tankGrp.add(new THREE.Mesh(createAxialLathe([[-0.14, 0.036], [-0.12, 0.082], [0.11, 0.085], [0.15, 0.054], [-0.14, 0.036]], 24).rotateZ(Math.PI / 2), mats.machinedAlum));
   tankGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.032, 12), mats.anodizedRed).translateY(0.15));
   tankGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.095, 10), mats.sightGlass).translateX(0.085).translateZ(0.018));
   tankGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.062, 8), mats.oilFluid).translateX(0.085).translateY(-0.014).translateZ(0.018));
@@ -238,14 +238,18 @@ export function buildAgbDressings(
     agbParent.add(new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.026, 6), mats.goldCadmium).translateX(mx).translateY(my).translateZ(mz));
   });
 
-  // Dual-Channel FADEC / DEEC on Vibration Isolators
+  // Dual-Channel FADEC / DEEC with Heatsink Cooling Fins & 4 Mil-Spec Circular Cannon Plugs
   const fadec = new THREE.Group();
   fadec.position.set(-1.34, -0.24, -0.54);
   fadec.rotation.x = 0.36;
-  fadec.add(new THREE.Mesh(createFilletedBoxGeo(0.30, 0.24, 0.085, 0.010), mats.titaniumDark));
-  [-0.06, 0, 0.06].forEach((cx, idx) =>
-    fadec.add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.045, 10), idx === 1 ? mats.anodizedRed : mats.anodizedBlue).translateX(cx).translateY(-0.14))
-  );
+  fadec.add(new THREE.Mesh(createFilletedBoxGeo(0.32, 0.25, 0.090, 0.010), mats.titaniumDark));
+  for (let fin = -0.12; fin <= 0.12; fin += 0.024) {
+    fadec.add(new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.22, 0.016), mats.machinedAlum).translateX(fin).translateZ(-0.052));
+  }
+  [-0.09, -0.03, 0.03, 0.09].forEach((cx, idx) => {
+    fadec.add(new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.048, 12), idx % 2 === 0 ? mats.anodizedBlue : mats.anodizedRed).translateX(cx).translateY(-0.145));
+    fadec.add(new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.012, 8), mats.goldCadmium).translateX(cx).translateY(-0.126));
+  });
   agbParent.add(fadec);
 
   // Twin Finned "DANGER 20,000V" Ignition Exciter Boxes
@@ -260,38 +264,42 @@ export function buildAgbDressings(
 
   // Safety-Wired Engraved Titanium "NASA GLENN // STJ-593X APEX" Data Plate (Front Lower Inlet/LPC Flank)
   const plateGrp = new THREE.Group();
-  plateGrp.position.set(-1.95, -0.18, 0.525);
+  plateGrp.position.set(-1.95, -0.18, 0.535);
   plateGrp.rotation.x = -0.32;
-  plateGrp.add(new THREE.Mesh(createFilletedBoxGeo(0.28, 0.14, 0.010, 0.003), mats.titaniumDark));
-  plateGrp.add(new THREE.Mesh(new THREE.PlaneGeometry(0.265, 0.128), mats.nasaPlate).translateZ(0.007));
+  plateGrp.add(new THREE.Mesh(createFilletedBoxGeo(0.28, 0.14, 0.012, 0.003), mats.titaniumDark));
+  plateGrp.add(new THREE.Mesh(new THREE.PlaneGeometry(0.265, 0.128), mats.nasaPlate).translateZ(0.008));
   const wireCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.12, 0.052, 0.010),
-    new THREE.Vector3(0, 0.058, 0.011),
-    new THREE.Vector3(0.12, 0.052, 0.010),
+    new THREE.Vector3(-0.12, 0.052, 0.011),
+    new THREE.Vector3(0, 0.058, 0.012),
+    new THREE.Vector3(0.12, 0.052, 0.011),
   ]);
-  plateGrp.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 12, 0.0012, 5, false), mats.chromeRod));
+  plateGrp.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 12, 0.0014, 5, false), mats.chromeRod));
   agbParent.add(plateGrp);
 
-  // High-Pressure Fuel & Oil Transfer Lines
-  addPipeWithFittings(agbParent, [[-0.92, -0.58, -0.10], [-0.20, -0.44, -0.34], [0.36, -0.46, -0.22]], 0.011, mats.anodizedRed, mats);
-  addPipeWithFittings(agbParent, [[-0.92, -0.66, 0.08], [0.45, -0.50, -0.24], [1.84, -0.52, -0.14]], 0.013, mats.braidedStainless, mats, true);
+  // High-Pressure Fuel, Oil, Hydraulic & Braided FADEC Avionics Harness Matrix
+  addPipeWithFittings(agbParent, [[-0.92, -0.58, -0.10], [-0.20, -0.44, -0.34], [0.36, -0.46, -0.22]], 0.012, mats.anodizedRed, mats);
+  addPipeWithFittings(agbParent, [[-0.92, -0.66, 0.08], [0.45, -0.50, -0.24], [1.84, -0.53, -0.14]], 0.014, mats.braidedStainless, mats, true);
+  // Blue Hydraulic Supply Loop from EDP to Aft Con-Di Nozzle Actuators
+  addPipeWithFittings(agbParent, [[-1.08, -0.54, 0.14], [0.20, -0.49, 0.24], [1.45, -0.52, 0.24], [2.46, -0.51, 0.18]], 0.010, mats.anodizedBlue, mats);
+  // Braided FADEC Avionics Harness routed to VSV Actuators & EGT Junction Box
+  addPipeWithFittings(agbParent, [[-1.34, -0.36, -0.52], [-0.45, -0.36, -0.48], [0.45, -0.38, -0.44], [1.48, -0.50, -0.22]], 0.008, mats.goldCadmium, mats);
 
-  // Sleek Supersonic Outer Shroud & Hinged Service Panels (High-Fineness-Ratio Turbojet Pod — ZERO Fan Nacelle!)
+  // Sleek Thick-Walled Supersonic Outer Shroud & Hinged Service Panels (High-Fineness-Ratio Turbojet Pod)
   const shroudOuter = resampleProfileSpline(
     [
-      [-1.55, 0.545],
-      [-0.40, 0.565],
-      [1.10, 0.562],
-      [2.65, 0.545],
+      [-1.55, 0.556],
+      [-0.40, 0.576],
+      [1.10, 0.572],
+      [2.65, 0.556],
     ],
     44
   );
   const shroudInner = resampleProfileSpline(
     [
-      [-1.55, 0.525],
-      [-0.40, 0.545],
-      [1.10, 0.542],
-      [2.65, 0.525],
+      [-1.55, 0.532],
+      [-0.40, 0.552],
+      [1.10, 0.548],
+      [2.65, 0.532],
     ],
     44
   );

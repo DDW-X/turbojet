@@ -5,6 +5,7 @@ export interface StudioLightRig {
   keyLight: THREE.DirectionalLight;
   fillLight: THREE.DirectionalLight;
   rimLight: THREE.DirectionalLight;
+  underBounceLight: THREE.DirectionalLight;
   combustorLight: THREE.PointLight;
   afterburnerLight: THREE.PointLight;
   sparkLight: THREE.PointLight;
@@ -15,11 +16,13 @@ export interface StudioLightRig {
 }
 
 /**
- * Bespoke Procedural HDR Softbox Studio IBL + Negative-Fill Bounce Cards + Localized Engine Lights
+ * Calibrated Aerospace Studio IBL + Negative-Fill Contrast Cards + Precision 4-Point Studio Lights
+ * - Eliminates harsh front-axial specular blowout on spinning compressor blades
+ * - Preserves crisp brushed-titanium & heat-tempered Inconel bevel definition across all cutaways
  */
 export function createStudioLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scene): StudioLightRig {
   const studioEnvScene = new THREE.Scene();
-  studioEnvScene.background = new THREE.Color(0x05070b);
+  studioEnvScene.background = new THREE.Color(0x06080d);
 
   const addSoftbox = (
     w: number,
@@ -38,31 +41,32 @@ export function createStudioLighting(renderer: THREE.WebGLRenderer, scene: THREE
     studioEnvScene.add(m);
   };
 
-  // Overhead Key Strip Softboxes aligned parallel to supersonic turbojet X-axis
-  addSoftbox(20.0, 2.2, [0.4, 7.2, 2.8], [0.4, 0, 0], 0xfff9f0, 4.4);
-  addSoftbox(20.0, 2.2, [0.4, 7.2, -2.8], [0.4, 0, 0], 0xfff9f0, 4.4);
-  // Cool-sapphire Cyclorama Fill Panels on flanks
-  addSoftbox(16.0, 5.0, [0.0, 1.4, 8.6], [0.0, 0, 0], 0xc9dff7, 1.85);
-  addSoftbox(16.0, 5.0, [0.0, 1.4, -8.6], [0.0, 0, 0], 0xc9dff7, 1.85);
-  // High-contrast Silver-White Rim Strip behind/top
-  addSoftbox(18.0, 1.6, [-4.8, 5.8, -7.2], [0.0, 0, 0], 0xeaf3ff, 5.4);
-  addSoftbox(7.0, 3.6, [-9.5, 1.8, 2.2], [0.0, 0, 0], 0xf0f5ff, 2.8);
-  // Negative-Fill Matte Obsidian Bounce Cards for razor-sharp dark bevel contrast
-  addSoftbox(20.0, 2.4, [0.4, 6.8, 0.0], [0.4, 0, 0], 0x040609, 1.0);
-  addSoftbox(20.0, 3.2, [0.4, -5.0, 4.8], [0.4, 0, 0], 0x040609, 1.0);
-  addSoftbox(20.0, 3.2, [0.4, -5.0, -4.8], [0.4, 0, 0], 0x040609, 1.0);
+  // Calibrated Overhead Strip Softboxes (smooth metallic roll-off, no specular clipping)
+  addSoftbox(18.0, 2.6, [0.4, 7.6, 3.4], [0.4, 0, 0], 0xfff8ee, 2.5);
+  addSoftbox(18.0, 2.6, [0.4, 7.6, -3.4], [0.4, 0, 0], 0xfff8ee, 2.2);
+  // Subtle Cool-Slate Side Fill Panels (reveals cutaway interior & stator rings cleanly)
+  addSoftbox(15.0, 4.6, [0.2, 1.2, 9.2], [0.2, 0, 0], 0xc4d8f0, 1.15);
+  addSoftbox(15.0, 4.6, [0.2, 1.2, -9.2], [0.2, 0, 0], 0xc4d8f0, 1.05);
+  // Controlled Back-Top Rim Strip (separates turbine/nozzle silhouette without front blade glare)
+  addSoftbox(14.0, 1.8, [3.2, 5.4, -7.8], [0.6, 0, 0], 0xe6f0ff, 2.6);
+  // Warm Under-Floor Bounce Strip (illuminates bottom AGB gears, manifolds & oil tank)
+  addSoftbox(12.0, 3.0, [-0.4, -4.6, 2.6], [-0.4, -0.4, 0], 0xd8d2c8, 0.75);
+  // Negative-Fill Matte Obsidian Cards for deep machined groove & bolt contrast
+  addSoftbox(20.0, 2.8, [0.4, 7.0, 0.0], [0.4, 0, 0], 0x040609, 1.0);
+  addSoftbox(12.0, 6.0, [-9.5, 0.8, 0.0], [0.0, 0, 0], 0x05070b, 1.0);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
-  const envRT = pmrem.fromScene(studioEnvScene, 0.018);
+  const envRT = pmrem.fromScene(studioEnvScene, 0.024);
   scene.environment = envRT.texture;
   pmrem.dispose();
 
-  const hemiLight = new THREE.HemisphereLight(0xdce6f2, 0x10141c, 0.36);
+  const hemiLight = new THREE.HemisphereLight(0xd8e2f0, 0x161b26, 0.42);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xfffaf2, 1.55);
-  keyLight.position.set(4.5, 6.4, 5.8);
+  // Main Sculpting Key Light (3/4 overhead-right so cutaway cavity & blade twists read with high depth)
+  const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.42);
+  keyLight.position.set(3.8, 6.6, 5.4);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 1.0;
@@ -72,16 +76,23 @@ export function createStudioLighting(renderer: THREE.WebGLRenderer, scene: THREE
   keyLight.shadow.camera.right = dSh;
   keyLight.shadow.camera.top = dSh;
   keyLight.shadow.camera.bottom = -dSh;
-  keyLight.shadow.bias = -0.00035;
+  keyLight.shadow.bias = -0.00032;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xc9dff7, 0.62);
-  fillLight.position.set(-5.2, 2.0, 3.8);
+  // Gentle Cool Fill Light (angled from side-front-high, low intensity so blades never wash out)
+  const fillLight = new THREE.DirectionalLight(0xc2d8f2, 0.46);
+  fillLight.position.set(-2.6, 2.8, 5.2);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0xeaf3ff, 1.08);
-  rimLight.position.set(-3.8, 4.2, -5.8);
+  // Crisp Silhouette Rim Light
+  const rimLight = new THREE.DirectionalLight(0xe4eeff, 0.88);
+  rimLight.position.set(2.4, 4.4, -6.2);
   scene.add(rimLight);
+
+  // Subtle Underside Bounce Light for AGB Gears, HMU, FADEC & Fuel Plumbing
+  const underBounceLight = new THREE.DirectionalLight(0xccd6e4, 0.34);
+  underBounceLight.position.set(-1.2, -5.0, 2.8);
+  scene.add(underBounceLight);
 
   const combustorLight = new THREE.PointLight(0xff7a24, 0.0, 1.35, 2.3);
   combustorLight.position.set(0.64, 0.0, 0.0);
@@ -115,6 +126,7 @@ export function createStudioLighting(renderer: THREE.WebGLRenderer, scene: THREE
     keyLight,
     fillLight,
     rimLight,
+    underBounceLight,
     combustorLight,
     afterburnerLight,
     sparkLight,
