@@ -2,7 +2,11 @@ import { clamp, smoothstep } from '../physics/aerodynamics';
 import type { TurbojetPhysicsEngine } from '../physics/TurbojetPhysicsEngine';
 import type { SpatialAcousticField, SpatialAcousticMetrics } from './SpatialAcousticField';
 
-function createNoiseBuffer(ctx: AudioContext, seconds = 4, color: 'white' | 'pink' | 'brown' | 'crackle' = 'white'): AudioBuffer {
+function createNoiseBuffer(
+  ctx: AudioContext,
+  seconds = 4,
+  color: 'white' | 'pink' | 'brown' | 'crackle' = 'white'
+): AudioBuffer {
   const sr = ctx.sampleRate;
   const len = sr * seconds;
   const buf = ctx.createBuffer(2, len, sr);
@@ -25,9 +29,9 @@ function createNoiseBuffer(ctx: AudioContext, seconds = 4, color: 'white' | 'pin
         brown = (brown + 0.028 * w) / 1.028;
         data[i] = brown * 3.3;
       } else if (color === 'crackle') {
-        // Skewed impulsive Ffowcs Williams supersonic Mach-wave crackle distribution
+        // Asymmetric Ffowcs-Williams supersonic N-wave Mach-wave crackle
         const u = Math.random();
-        const impulse = u > 0.965 ? Math.pow((u - 0.965) / 0.035, 2.0) * 1.65 : (Math.random() - 0.52) * 0.48;
+        const impulse = u > 0.962 ? Math.pow((u - 0.962) / 0.038, 1.9) * 1.75 : (Math.random() - 0.53) * 0.45;
         data[i] = clamp(impulse, -1, 1);
       } else {
         data[i] = w * 0.82;
@@ -38,44 +42,57 @@ function createNoiseBuffer(ctx: AudioContext, seconds = 4, color: 'white' | 'pin
 }
 
 /**
- * 12+ Independent Physics-Coupled Supersonic Afterburning Turbojet DSP Synthesis Layers
+ * 14-Layer Physics-Coupled Real Supersonic Afterburning Turbojet Acoustic Engine
+ * Models the authentic J79 / Olympus 593 / J58 acoustic signature directly from component kinematics:
+ * - Multi-stage axial compressor BPF choir (LPC Stg 1/3 + HPC Stg 1/5 piercing metallic whine)
+ * - Authentic J79 "Starfighter/Phantom Banshee Howl" (nozzle lip + shock-cone cavity edge-tone resonance)
+ * - Hydraulic Con-Di A8/A9 actuator servo whine
+ * - Violent 5-zone afterburner concussion + screech-lined reheat thunder + Ffowcs-Williams Mach crackle
  */
 export class TurbojetAcousticLayers {
   private readonly ctx: AudioContext;
   private readonly field: SpatialAcousticField;
   private readonly whiteBuf: AudioBuffer;
 
-  // Layer 1: Supersonic Inlet Shock Buzz & Intake Suction Hum
+  // 1. Supersonic Inlet Shock Buzz & Spike Cavity Resonance
   private readonly inletBuzzOsc: OscillatorNode;
   private readonly inletBuzzBP: BiquadFilterNode;
   private readonly inletBuzzGain: GainNode;
 
-  // Layer 2: LPC 6-Stage Axial Blade-Passing Frequency (BPF)
+  // 2. LPC 6-Stage Metallic Blade-Passing Choir (28-blade Stg 1 + 36-blade Stg 3)
   private readonly lpcBpf1: OscillatorNode;
   private readonly lpcBpf2: OscillatorNode;
+  private readonly lpcBP: BiquadFilterNode;
   private readonly lpcGain: GainNode;
 
-  // Layer 3: HPC Razor-Sharp Piercing Turbojet Compressor Whistle (J79 / Olympus 593 signature)
+  // 3. HPC Razor-Sharp Piercing Turbojet Compressor Scream (46-blade Stg 1 + 62-blade Stg 5)
   private readonly hpcWhistleA: OscillatorNode;
   private readonly hpcWhistleB: OscillatorNode;
+  private readonly hpcWhistleC: OscillatorNode;
   private readonly hpcWhistleBP: BiquadFilterNode;
   private readonly hpcWhistleGain: GainNode;
 
-  // Layer 4: AGB Involute Gear Mesh & Coaxial Bearing Whir
+  // 4. Authentic J79 / Olympus 593 "Banshee Howl" (Nozzle-Lip + Intake Edge-Tone Cavity Resonance!)
+  private readonly howlOscA: OscillatorNode;
+  private readonly howlOscB: OscillatorNode;
+  private readonly howlBP: BiquadFilterNode;
+  private readonly howlGain: GainNode;
+
+  // 5. AGB Involute Gear Mesh & Bearing Whir
   private readonly agbOsc: OscillatorNode;
   private readonly agbGain: GainNode;
 
-  // Layer 5: Core Combustor Low-Frequency Helmholtz Rumble (95-220 Hz)
+  // 6. Core Combustor Helmholtz Rumble (95-220 Hz)
   private readonly combBP: BiquadFilterNode;
   private readonly combGain: GainNode;
 
-  // Layer 8: Afterburner Screech-Lined Continuous Reheat Roar
+  // 7. Afterburner Screech-Lined Continuous Reheat Thunder
   private readonly abSubLP: BiquadFilterNode;
   private readonly abSubGain: GainNode;
   private readonly abMidBP: BiquadFilterNode;
   private readonly abMidGain: GainNode;
 
-  // Layer 9: Supersonic Jet Mixing Roar (Lighthill V9^8 scaling across Sub/Mid/High)
+  // 8. High-Velocity Supersonic Jet Mixing Roar (Lighthill V9^8 scaling)
   private readonly jetSubLP: BiquadFilterNode;
   private readonly jetSubGain: GainNode;
   private readonly jetMidBP: BiquadFilterNode;
@@ -83,23 +100,26 @@ export class TurbojetAcousticLayers {
   private readonly jetHiBP: BiquadFilterNode;
   private readonly jetHiGain: GainNode;
 
-  // Layer 10: Supersonic Mach-Wave Crackle & Broadband Shock-Associated Noise (BBSAN)
+  // 9. Supersonic Mach-Wave Crackle & BBSAN (ripping/tearing Mach 2+ jet)
   private readonly crackleBP: BiquadFilterNode;
   private readonly crackleGain: GainNode;
 
-  // Layer 11: Pneumatic Air Turbine Starter Whine + Bleed Valve Hiss
+  // 10. Pneumatic Starter + Inter-Stage Bleed Hiss
   private readonly starterOsc: OscillatorNode;
   private readonly starterGain: GainNode;
   private readonly bleedHP: BiquadFilterNode;
   private readonly bleedGain: GainNode;
 
-  // Layer 12: Con-Di Nozzle Hydraulic Servo & Clamshell Bucket Reverser Deflection Roar
+  // 11. Con-Di Nozzle Hydraulic Servo Whine + Clamshell Bucket Reverser Roar
+  private readonly servoOsc: OscillatorNode;
+  private readonly servoGain: GainNode;
   private readonly revBP: BiquadFilterNode;
   private readonly revGain: GainNode;
   private readonly shepOscs: Array<{ o: OscillatorNode; g: GainNode }>;
 
   private sparkAccum = 0;
   private shepardPhase = 0;
+  private prevA8Frac = 0.22;
 
   constructor(ctx: AudioContext, field: SpatialAcousticField) {
     this.ctx = ctx;
@@ -130,40 +150,62 @@ export class TurbojetAcousticLayers {
     this.inletBuzzOsc.connect(this.inletBuzzBP).connect(this.inletBuzzGain).connect(field.inletBus);
     this.inletBuzzOsc.start();
 
-    // 2. LPC 6-Stage Metallic BPF
+    // 2. LPC 6-Stage Metallic BPF Choir
     this.lpcBpf1 = ctx.createOscillator();
     this.lpcBpf1.type = 'triangle';
     this.lpcBpf2 = ctx.createOscillator();
     this.lpcBpf2.type = 'sawtooth';
-    const lpcLP = ctx.createBiquadFilter();
-    lpcLP.type = 'lowpass';
-    lpcLP.frequency.value = 2600;
+    this.lpcBP = ctx.createBiquadFilter();
+    this.lpcBP.type = 'bandpass';
+    this.lpcBP.frequency.value = 1650;
+    this.lpcBP.Q.value = 3.6;
     this.lpcGain = ctx.createGain();
     this.lpcGain.gain.value = 0;
-    this.lpcBpf1.connect(lpcLP);
-    this.lpcBpf2.connect(lpcLP);
-    lpcLP.connect(this.lpcGain).connect(field.inletBus);
+    this.lpcBpf1.connect(this.lpcBP);
+    this.lpcBpf2.connect(this.lpcBP);
+    this.lpcBP.connect(this.lpcGain).connect(field.inletBus);
     this.lpcBpf1.start();
     this.lpcBpf2.start();
 
-    // 3. HPC Razor-Sharp Piercing Turbojet Whistle (J79/Olympus signature howl)
+    // 3. HPC Razor-Sharp Piercing Turbojet Compressor Scream (3 harmonically locked stages!)
     this.hpcWhistleA = ctx.createOscillator();
     this.hpcWhistleA.type = 'sine';
     this.hpcWhistleB = ctx.createOscillator();
     this.hpcWhistleB.type = 'triangle';
+    this.hpcWhistleC = ctx.createOscillator();
+    this.hpcWhistleC.type = 'sine';
     this.hpcWhistleBP = ctx.createBiquadFilter();
     this.hpcWhistleBP.type = 'bandpass';
-    this.hpcWhistleBP.frequency.value = 2400;
-    this.hpcWhistleBP.Q.value = 5.5;
+    this.hpcWhistleBP.frequency.value = 2900;
+    this.hpcWhistleBP.Q.value = 6.2;
     this.hpcWhistleGain = ctx.createGain();
     this.hpcWhistleGain.gain.value = 0;
     this.hpcWhistleA.connect(this.hpcWhistleBP);
     this.hpcWhistleB.connect(this.hpcWhistleBP);
+    this.hpcWhistleC.connect(this.hpcWhistleBP);
     this.hpcWhistleBP.connect(this.hpcWhistleGain).connect(field.inletBus);
     this.hpcWhistleA.start();
     this.hpcWhistleB.start();
+    this.hpcWhistleC.start();
 
-    // 4. AGB Gear Mesh & Bearing Mechanical Whir
+    // 4. Signature J79 / Olympus 593 "Banshee Howl" (Nozzle-Lip + Intake Edge-Tone Cavity Resonance)
+    this.howlOscA = ctx.createOscillator();
+    this.howlOscA.type = 'sine';
+    this.howlOscB = ctx.createOscillator();
+    this.howlOscB.type = 'triangle';
+    this.howlBP = ctx.createBiquadFilter();
+    this.howlBP.type = 'bandpass';
+    this.howlBP.frequency.value = 780;
+    this.howlBP.Q.value = 9.5;
+    this.howlGain = ctx.createGain();
+    this.howlGain.gain.value = 0;
+    this.howlOscA.connect(this.howlBP);
+    this.howlOscB.connect(this.howlBP);
+    this.howlBP.connect(this.howlGain).connect(field.exhaustBus);
+    this.howlOscA.start();
+    this.howlOscB.start();
+
+    // 5. AGB Gear Mesh & Bearing Mechanical Whir
     this.agbOsc = ctx.createOscillator();
     this.agbOsc.type = 'triangle';
     this.agbGain = ctx.createGain();
@@ -171,7 +213,7 @@ export class TurbojetAcousticLayers {
     this.agbOsc.connect(this.agbGain).connect(field.coreBus);
     this.agbOsc.start();
 
-    // 5. Core Combustor Helmholtz Rumble
+    // 6. Core Combustor Helmholtz Rumble
     this.combBP = ctx.createBiquadFilter();
     this.combBP.type = 'bandpass';
     this.combBP.frequency.value = 148;
@@ -180,34 +222,34 @@ export class TurbojetAcousticLayers {
     this.combGain.gain.value = 0;
     mkLoop(pinkBuf).connect(this.combBP).connect(this.combGain).connect(field.reheatBus);
 
-    // 8. Afterburner Screech-Lined Continuous Reheat Roar
+    // 7. Afterburner Screech-Lined Continuous Reheat Thunder
     this.abSubLP = ctx.createBiquadFilter();
     this.abSubLP.type = 'lowpass';
-    this.abSubLP.frequency.value = 92;
-    this.abSubLP.Q.value = 1.6;
+    this.abSubLP.frequency.value = 88;
+    this.abSubLP.Q.value = 1.8;
     this.abSubGain = ctx.createGain();
     this.abSubGain.gain.value = 0;
     mkLoop(brownBuf).connect(this.abSubLP).connect(this.abSubGain).connect(field.reheatBus);
 
     this.abMidBP = ctx.createBiquadFilter();
     this.abMidBP.type = 'bandpass';
-    this.abMidBP.frequency.value = 260;
-    this.abMidBP.Q.value = 0.85;
+    this.abMidBP.frequency.value = 250;
+    this.abMidBP.Q.value = 0.82;
     this.abMidGain = ctx.createGain();
     this.abMidGain.gain.value = 0;
     mkLoop(pinkBuf).connect(this.abMidBP).connect(this.abMidGain).connect(field.reheatBus);
 
-    // 9. Supersonic Jet Mixing Roar (Sub / Mid / High)
+    // 8. Supersonic Jet Mixing Roar (Sub / Mid / High)
     this.jetSubLP = ctx.createBiquadFilter();
     this.jetSubLP.type = 'lowpass';
-    this.jetSubLP.frequency.value = 84;
+    this.jetSubLP.frequency.value = 82;
     this.jetSubGain = ctx.createGain();
     this.jetSubGain.gain.value = 0;
     mkLoop(brownBuf).connect(this.jetSubLP).connect(this.jetSubGain).connect(field.exhaustBus);
 
     this.jetMidBP = ctx.createBiquadFilter();
     this.jetMidBP.type = 'bandpass';
-    this.jetMidBP.frequency.value = 480;
+    this.jetMidBP.frequency.value = 520;
     this.jetMidBP.Q.value = 0.65;
     this.jetMidGain = ctx.createGain();
     this.jetMidGain.gain.value = 0;
@@ -215,22 +257,22 @@ export class TurbojetAcousticLayers {
 
     this.jetHiBP = ctx.createBiquadFilter();
     this.jetHiBP.type = 'bandpass';
-    this.jetHiBP.frequency.value = 3400;
+    this.jetHiBP.frequency.value = 3600;
     this.jetHiBP.Q.value = 0.85;
     this.jetHiGain = ctx.createGain();
     this.jetHiGain.gain.value = 0;
     mkLoop(this.whiteBuf).connect(this.jetHiBP).connect(this.jetHiGain).connect(field.exhaustBus);
 
-    // 10. Supersonic Mach-Wave Crackle & BBSAN (ripping/tearing Mach 2+ jet signature!)
+    // 9. Supersonic Mach-Wave Crackle & BBSAN
     this.crackleBP = ctx.createBiquadFilter();
     this.crackleBP.type = 'bandpass';
-    this.crackleBP.frequency.value = 1850;
+    this.crackleBP.frequency.value = 1950;
     this.crackleBP.Q.value = 0.72;
     this.crackleGain = ctx.createGain();
     this.crackleGain.gain.value = 0;
     mkLoop(crackleBuf).connect(this.crackleBP).connect(this.crackleGain).connect(field.exhaustBus);
 
-    // 11. Pneumatic Starter + Bleed Hiss
+    // 10. Pneumatic Starter + Bleed Hiss
     this.starterOsc = ctx.createOscillator();
     this.starterOsc.type = 'triangle';
     this.starterGain = ctx.createGain();
@@ -240,12 +282,23 @@ export class TurbojetAcousticLayers {
 
     this.bleedHP = ctx.createBiquadFilter();
     this.bleedHP.type = 'highpass';
-    this.bleedHP.frequency.value = 2100;
+    this.bleedHP.frequency.value = 2200;
     this.bleedGain = ctx.createGain();
     this.bleedGain.gain.value = 0;
     mkLoop(this.whiteBuf).connect(this.bleedHP).connect(this.bleedGain).connect(field.coreBus);
 
-    // 12. Clamshell Bucket Reverser Roar + IMAX Shepard Riser
+    // 11. Con-Di Hydraulic Actuator Servo Whine + Clamshell Bucket Reverser Roar
+    this.servoOsc = ctx.createOscillator();
+    this.servoOsc.type = 'sawtooth';
+    const servoBP = ctx.createBiquadFilter();
+    servoBP.type = 'bandpass';
+    servoBP.frequency.value = 920;
+    servoBP.Q.value = 4.0;
+    this.servoGain = ctx.createGain();
+    this.servoGain.gain.value = 0;
+    this.servoOsc.connect(servoBP).connect(this.servoGain).connect(field.reheatBus);
+    this.servoOsc.start();
+
     this.revBP = ctx.createBiquadFilter();
     this.revBP.type = 'bandpass';
     this.revBP.frequency.value = 560;
@@ -300,37 +353,34 @@ export class TurbojetAcousticLayers {
     src.start(now, 0, 1.45);
   }
 
-  /** Layer 7: 5-Zone Afterburner Ignition Concussion ("THUMP-BOOM!") */
   public triggerAfterburnerConcussion(zone: number): void {
     const now = this.ctx.currentTime;
-    const intensity = clamp(0.45 + zone * 0.12, 0.45, 1.0);
+    const intensity = clamp(0.48 + zone * 0.12, 0.48, 1.0);
 
-    // Sub-harmonic chest-thump sine sweep (65 Hz -> 24 Hz)
     const subOsc = this.ctx.createOscillator();
     subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(68, now);
-    subOsc.frequency.exponentialRampToValueAtTime(24, now + 0.65);
+    subOsc.frequency.setValueAtTime(72, now);
+    subOsc.frequency.exponentialRampToValueAtTime(22, now + 0.68);
     const subG = this.ctx.createGain();
     subG.gain.setValueAtTime(0.001, now);
-    subG.gain.linearRampToValueAtTime(0.58 * intensity, now + 0.035);
-    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    subG.gain.linearRampToValueAtTime(0.62 * intensity, now + 0.03);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.98);
     subOsc.connect(subG).connect(this.field.reheatBus);
     subOsc.start(now);
-    subOsc.stop(now + 1.0);
+    subOsc.stop(now + 1.02);
 
-    // Broadband ignition concussion burst
     const src = this.ctx.createBufferSource();
     src.buffer = this.whiteBuf;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(620, now);
-    lp.frequency.exponentialRampToValueAtTime(95, now + 0.85);
+    lp.frequency.setValueAtTime(640, now);
+    lp.frequency.exponentialRampToValueAtTime(88, now + 0.88);
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.52 * intensity, now + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
+    g.gain.linearRampToValueAtTime(0.55 * intensity, now + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
     src.connect(lp).connect(g).connect(this.field.reheatBus);
-    src.start(now, 0, 0.95);
+    src.start(now, 0, 0.98);
   }
 
   public triggerSurgeCannonBang(): void {
@@ -379,38 +429,58 @@ export class TurbojetAcousticLayers {
     const now = this.ctx.currentTime;
     const n1f = clamp(p.n1Pct / 100, 0, 1.1);
     const n2f = clamp(p.n2Pct / 100, 0, 1.1);
-    // Dimension 9: Continuous Time-Scale / Phantom Slow-Mo Pitch Warping + Dimension 5: Doppler
     const pitchScale = (0.34 + 0.66 * p.timeScale) * metrics.dopplerFactor;
 
-    // Layer 1: Supersonic Inlet Shock Buzz (M0 > 0.85)
-    const buzzAmt = smoothstep(0.82, 2.2, p.flightMach) * 0.14 * n1f;
-    this.inletBuzzOsc.frequency.setTargetAtTime((92 + p.flightMach * 46) * pitchScale, now, 0.06);
-    this.inletBuzzBP.frequency.setTargetAtTime((220 + p.flightMach * 190) * pitchScale, now, 0.06);
+    // 1. Inlet Shock Buzz
+    const buzzAmt = smoothstep(0.82, 2.2, p.flightMach) * 0.16 * n1f;
+    this.inletBuzzOsc.frequency.setTargetAtTime((92 + p.flightMach * 48) * pitchScale, now, 0.06);
+    this.inletBuzzBP.frequency.setTargetAtTime((220 + p.flightMach * 200) * pitchScale, now, 0.06);
     this.inletBuzzGain.gain.setTargetAtTime(buzzAmt, now, 0.08);
 
-    // Layer 2: LPC 6-Stage Metallic BPF
-    const fN1 = Math.max(18, n1f * (p.N1_MAX_RPM / 60.0)) * pitchScale;
-    const fLpcBpf = Math.min(3400, 26.0 * fN1 * 0.5);
-    this.lpcBpf1.frequency.setTargetAtTime(Math.max(45, fLpcBpf * 0.5), now, 0.05);
-    this.lpcBpf2.frequency.setTargetAtTime(Math.max(90, fLpcBpf), now, 0.05);
-    this.lpcGain.gain.setTargetAtTime(n1f > 0.03 ? (0.018 + n1f * 0.068) * metrics.forwardLobe : 0.0, now, 0.07);
+    // 2. LPC 6-Stage Metallic Blade-Passing Choir (28-blade Stg 1 & 36-blade Stg 3)
+    const n1Hz = Math.max(12, n1f * (p.N1_MAX_RPM / 60.0)) * pitchScale;
+    const lpc1Hz = clamp(28.0 * n1Hz * 0.45, 90, 4200);
+    const lpc3Hz = clamp(36.0 * n1Hz * 0.45, 120, 5200);
+    this.lpcBpf1.frequency.setTargetAtTime(lpc1Hz, now, 0.04);
+    this.lpcBpf2.frequency.setTargetAtTime(lpc3Hz, now, 0.04);
+    this.lpcBP.frequency.setTargetAtTime((lpc1Hz + lpc3Hz) * 0.5, now, 0.05);
+    this.lpcGain.gain.setTargetAtTime(n1f > 0.03 ? (0.028 + n1f * 0.088) * metrics.forwardLobe : 0.0, now, 0.06);
 
-    // Layer 3: HPC Razor-Sharp Piercing Turbojet Whistle (J79 / Olympus 593 signature)
-    const fHpc = (480 + n2f * 3150) * pitchScale;
-    this.hpcWhistleA.frequency.setTargetAtTime(fHpc, now, 0.05);
-    this.hpcWhistleB.frequency.setTargetAtTime(fHpc * 1.0055, now, 0.05);
-    this.hpcWhistleBP.frequency.setTargetAtTime(fHpc, now, 0.06);
-    this.hpcWhistleGain.gain.setTargetAtTime(n2f > 0.05 ? (0.02 + n2f * 0.085) * (0.4 + 0.6 * metrics.forwardLobe) : 0.0, now, 0.07);
+    // 3. HPC Razor-Sharp Piercing Turbojet Compressor Scream (46-blade Stg 1 + 62-blade Stg 5)
+    const n2Hz = Math.max(18, n2f * (p.N2_MAX_RPM / 60.0)) * pitchScale;
+    const hpc1Hz = clamp(46.0 * n2Hz * 0.28, 380, 4800);
+    const hpc5Hz = clamp(62.0 * n2Hz * 0.28, 520, 6200);
+    this.hpcWhistleA.frequency.setTargetAtTime(hpc1Hz, now, 0.04);
+    this.hpcWhistleB.frequency.setTargetAtTime(hpc1Hz * 1.006, now, 0.04);
+    this.hpcWhistleC.frequency.setTargetAtTime(hpc5Hz, now, 0.04);
+    this.hpcWhistleBP.frequency.setTargetAtTime(hpc1Hz * 1.12, now, 0.05);
+    // Unmasked piercing turbojet compressor whistle — loud & glassy even at ground idle!
+    this.hpcWhistleGain.gain.setTargetAtTime(
+      n2f > 0.04 ? (0.042 + n2f * 0.115) * (0.45 + 0.55 * metrics.forwardLobe) : 0.0,
+      now,
+      0.06
+    );
 
-    // Layer 4: AGB Involute Gear Mesh & Bearing Whir
-    this.agbOsc.frequency.setTargetAtTime((310 + n2f * 1450) * pitchScale, now, 0.06);
-    this.agbGain.gain.setTargetAtTime(n2f > 0.04 ? 0.022 * n2f * metrics.lateralLobe : 0.0, now, 0.08);
+    // 4. Authentic J79 / Olympus 593 "Banshee Howl" (Nozzle-Lip + Cavity Resonance peaking at 50%-88% dry power!)
+    const howlBell =
+      p.mode === 'COMBUSTION' && p.abZone === 0
+        ? Math.exp(-Math.pow((p.throttleCmd - 0.72) / 0.22, 2.0)) * (1.0 - p.reverserDeploy)
+        : 0.0;
+    const howlFreq = (520 + p.throttleCmd * 460 + (1.0 - p.a8Frac) * 140) * pitchScale;
+    this.howlOscA.frequency.setTargetAtTime(howlFreq, now, 0.05);
+    this.howlOscB.frequency.setTargetAtTime(howlFreq * 1.498, now, 0.05); // eerie fifth harmonic
+    this.howlBP.frequency.setTargetAtTime(howlFreq * 1.12, now, 0.06);
+    this.howlGain.gain.setTargetAtTime(howlBell * 0.088 * (0.5 + 0.5 * metrics.lateralLobe), now, 0.07);
 
-    // Layer 5: Core Combustor Helmholtz Rumble
-    this.combBP.frequency.setTargetAtTime((105 + p.flameIntensity * 115) * pitchScale, now, 0.07);
+    // 5. AGB Involute Gear Mesh & Bearing Whir
+    this.agbOsc.frequency.setTargetAtTime((320 + n2f * 1520) * pitchScale, now, 0.06);
+    this.agbGain.gain.setTargetAtTime(n2f > 0.04 ? 0.025 * n2f * metrics.lateralLobe : 0.0, now, 0.08);
+
+    // 6. Core Combustor Helmholtz Rumble
+    this.combBP.frequency.setTargetAtTime((108 + p.flameIntensity * 115) * pitchScale, now, 0.07);
     this.combGain.gain.setTargetAtTime(p.flameIntensity * 0.19, now, 0.08);
 
-    // Layer 6 & 7: 20,000V Spark Clicks + Light-Off + AB Concussion
+    // Sparks, Light-Off, AB Concussion & Surge
     if (p.igniterActive || p.contIgn || p.testSparkTimer > 0 || p.abTorchActive) {
       this.sparkAccum += dt * (p.testSparkTimer > 0 ? 1.8 : Math.max(0.25, p.timeScale));
       if (this.sparkAccum >= 0.48) {
@@ -424,38 +494,56 @@ export class TurbojetAcousticLayers {
     if (p.abLightOffEvent) this.triggerAfterburnerConcussion(p.abZone);
     if (p.surgeEvent) this.triggerSurgeCannonBang();
 
-    // Layer 8: Afterburner Screech-Lined Continuous Reheat Roar
+    // 7. Afterburner Screech-Lined Continuous Reheat Thunder
     const abAmt = p.abZoneLevel;
-    this.abSubLP.frequency.setTargetAtTime((52 + abAmt * 55) * pitchScale, now, 0.08);
-    this.abSubGain.gain.setTargetAtTime(abAmt > 0.01 ? (0.14 + abAmt * 0.42) : 0.0, now, 0.08);
-    this.abMidBP.frequency.setTargetAtTime((195 + abAmt * 210) * pitchScale, now, 0.08);
-    this.abMidGain.gain.setTargetAtTime(abAmt > 0.01 ? (0.10 + abAmt * 0.34) : 0.0, now, 0.08);
+    this.abSubLP.frequency.setTargetAtTime((48 + abAmt * 58) * pitchScale, now, 0.08);
+    this.abSubGain.gain.setTargetAtTime(abAmt > 0.01 ? 0.16 + abAmt * 0.46 : 0.0, now, 0.08);
+    this.abMidBP.frequency.setTargetAtTime((185 + abAmt * 220) * pitchScale, now, 0.08);
+    this.abMidGain.gain.setTargetAtTime(abAmt > 0.01 ? 0.12 + abAmt * 0.36 : 0.0, now, 0.08);
 
-    // Layer 9: Supersonic Jet Mixing Roar (Lighthill V9^8 acoustic power scaling)
-    const vNorm = clamp(p.V9 / 920.0, 0, 1.55);
+    // 8. Supersonic Jet Mixing Roar (Lighthill V9^8 acoustic power scaling)
+    const vNorm = clamp(p.V9 / 900.0, 0, 1.55);
     const jetPow = Math.pow(vNorm, 2.35);
-    this.jetSubLP.frequency.setTargetAtTime((48 + vNorm * 72) * pitchScale, now, 0.09);
-    this.jetSubGain.gain.setTargetAtTime(p.flameIntensity > 0.02 ? clamp((0.06 + jetPow * 0.34) * metrics.aftSubLobe, 0, 0.48) : 0.0, now, 0.09);
+    this.jetSubLP.frequency.setTargetAtTime((46 + vNorm * 74) * pitchScale, now, 0.09);
+    this.jetSubGain.gain.setTargetAtTime(
+      p.flameIntensity > 0.02 ? clamp((0.06 + jetPow * 0.36) * metrics.aftSubLobe, 0, 0.50) : 0.0,
+      now,
+      0.09
+    );
 
-    this.jetMidBP.frequency.setTargetAtTime((240 + p.M9 * 360) * pitchScale, now, 0.09);
-    this.jetMidGain.gain.setTargetAtTime(p.flameIntensity > 0.02 ? clamp(0.04 + jetPow * 0.30, 0, 0.44) : n1f * 0.04, now, 0.09);
+    this.jetMidBP.frequency.setTargetAtTime((240 + p.M9 * 380) * pitchScale, now, 0.09);
+    this.jetMidGain.gain.setTargetAtTime(
+      p.flameIntensity > 0.02 ? clamp(0.04 + jetPow * 0.32, 0, 0.46) : n1f * 0.04,
+      now,
+      0.09
+    );
 
-    this.jetHiBP.frequency.setTargetAtTime((2100 + p.M9 * 2400) * pitchScale, now, 0.09);
-    this.jetHiGain.gain.setTargetAtTime(p.flameIntensity > 0.02 ? clamp(0.02 + jetPow * 0.16, 0, 0.28) : 0.0, now, 0.09);
+    this.jetHiBP.frequency.setTargetAtTime((2200 + p.M9 * 2500) * pitchScale, now, 0.09);
+    this.jetHiGain.gain.setTargetAtTime(
+      p.flameIntensity > 0.02 ? clamp(0.02 + jetPow * 0.18, 0, 0.30) : 0.0,
+      now,
+      0.09
+    );
 
-    // Layer 10: Supersonic Mach-Wave Crackle & BBSAN (Peaks in Rear Mach Cone 120-155 deg!)
-    const crackleAmt = smoothstep(1.05, 1.95, p.Mj) * (0.12 + 0.36 * abAmt + 0.14 * p.flameIntensity) * metrics.machConeLobe;
-    this.crackleBP.frequency.setTargetAtTime((1450 + p.Mj * 780) * pitchScale, now, 0.08);
-    this.crackleGain.gain.setTargetAtTime(p.flameIntensity > 0.04 ? clamp(crackleAmt, 0, 0.48) : 0.0, now, 0.08);
+    // 9. Supersonic Mach-Wave Crackle & BBSAN (Peaks in Rear Mach Cone 120-155 deg)
+    const crackleAmt =
+      smoothstep(1.02, 1.95, p.Mj) * (0.14 + 0.38 * abAmt + 0.16 * p.flameIntensity) * metrics.machConeLobe;
+    this.crackleBP.frequency.setTargetAtTime((1520 + p.Mj * 820) * pitchScale, now, 0.08);
+    this.crackleGain.gain.setTargetAtTime(p.flameIntensity > 0.04 ? clamp(crackleAmt, 0, 0.52) : 0.0, now, 0.08);
 
-    // Layer 11: Pneumatic Starter + Bleed Hiss
+    // 10. Pneumatic Starter + Bleed Hiss
     this.starterOsc.frequency.setTargetAtTime((540 + n2f * 2700) * pitchScale, now, 0.06);
     this.starterGain.gain.setTargetAtTime(p.starterActive ? 0.065 : 0.0, now, 0.07);
-    this.bleedGain.gain.setTargetAtTime(p.starterActive ? 0.06 : p.bleedDoorOpen * n2f * 0.045, now, 0.08);
+    this.bleedGain.gain.setTargetAtTime(p.starterActive ? 0.06 : p.bleedDoorOpen * n2f * 0.05, now, 0.08);
 
-    // Layer 12: Clamshell Reverser Deflection Roar + IMAX Shepard Riser
+    // 11. Con-Di Nozzle Hydraulic Actuator Servo Whine + Clamshell Bucket Reverser Roar
+    const a8Vel = Math.abs(p.a8Frac - this.prevA8Frac) / Math.max(0.005, dt);
+    this.prevA8Frac = p.a8Frac;
+    this.servoOsc.frequency.setTargetAtTime((780 + clamp(a8Vel * 260, 0, 480)) * pitchScale, now, 0.04);
+    this.servoGain.gain.setTargetAtTime(clamp(a8Vel * 0.05, 0, 0.048), now, 0.05);
+
     this.revBP.frequency.setTargetAtTime((260 + n1f * 720) * pitchScale, now, 0.08);
-    this.revGain.gain.setTargetAtTime(p.reverserDeploy * (0.16 + n1f * 0.36), now, 0.08);
+    this.revGain.gain.setTargetAtTime(p.reverserDeploy * (0.16 + n1f * 0.38), now, 0.08);
 
     const scoreTarget = cinemaScoreActive ? 0.18 : 0.0;
     this.field.scoreBus.gain.setTargetAtTime(scoreTarget, now, 0.24);

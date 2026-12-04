@@ -153,11 +153,13 @@ export function assembleTurbojetEngine(
       else eb.group.rotation.x = (eb.rIn * physics.n1Angle + eb.rOut * physics.n2Angle) / (eb.rIn + eb.rOut);
     }
 
-    // 3. Supersonic Inlet Translating Shock Spike & Auxiliary Suck-In Doors
+    // 3. Supersonic Inlet Translating Shock Spike, Forward Shock-Control Doors & Aft Tertiary Suck-In Doors
     inletRig.spikeGroup.position.x = physics.spikePosM;
     const auxAngle = -physics.auxDoorOpen * THREE.MathUtils.degToRad(26);
     for (let i = 0; i < inletRig.auxDoors.length; i++) inletRig.auxDoors[i].rotation.z = auxAngle;
-    inletRig.surgeFlashCone.material = inletRig.surgeFlashCone.material as THREE.MeshBasicMaterial;
+    const fwdBypassAngle = physics.flightMach > 1.3 ? Math.min(1, (physics.flightMach - 1.3) / 1.8) * THREE.MathUtils.degToRad(18) : 0;
+    for (let i = 0; i < inletRig.fwdBypassDoors.length; i++) inletRig.fwdBypassDoors[i].rotation.z = fwdBypassAngle;
+    inletRig.igvUnisonRing.rotation.x = (physics.vsvAngleDeg / 38.0) * 0.16;
     (inletRig.surgeFlashCone.material as THREE.MeshBasicMaterial).opacity = physics.surgeFlash * 0.85;
 
     // 4. Inter-Stage LPC Surge Bleed Doors & Live Pitching IGV + 6-Stage HPC VSV
@@ -189,7 +191,6 @@ export function assembleTurbojetEngine(
         }
         inst.instanceMatrix.needsUpdate = true;
       };
-      // Pitch IGVs + Stages 1-6 VSV
       pitchRing(viewMode === 'cutaway' ? inletRig.igvCut : inletRig.igvFull, 1.0);
       for (let r = 0; r < hpcRig.internalStatorRings.length; r++) {
         const entry = hpcRig.internalStatorRings[r];
@@ -215,7 +216,6 @@ export function assembleTurbojetEngine(
     mats.thermalUniforms.uCoreTempC.value = physics.thermalMetalC;
     mats.thermalUniforms.uAbTempC.value = physics.abMetalC;
 
-    // Core Combustor Volumetric Fire
     const combOn = (physics.flameIntensity + physics.lightOffPulse) > 0.015 && physics.igniteWave > 0.005 && !flirEnabled;
     combustorRig.volCut.visible = combOn && viewMode === 'cutaway';
     combustorRig.volFull.visible = combOn && viewMode !== 'cutaway';
@@ -231,7 +231,6 @@ export function assembleTurbojetEngine(
       combustorFire.uniforms.uIgniteWave.value = physics.igniteWave;
     }
 
-    // 5-Zone Afterburner Volumetric Fire
     const abOn = (physics.abZoneLevel + physics.abConcussionPulse * 0.3) > 0.015 && !flirEnabled;
     afterburnerRig.volCut.visible = abOn && viewMode === 'cutaway';
     afterburnerRig.volFull.visible = abOn && viewMode !== 'cutaway';
@@ -246,7 +245,6 @@ export function assembleTurbojetEngine(
       afterburnerFire.uniforms.uPulse.value = physics.abConcussionPulse;
     }
 
-    // 64-Step Con-Di Nozzle-Conformal Supersonic Exhaust Plume
     const plumeOn = (physics.flameIntensity > 0.02 || physics.abZoneLevel > 0.01) && !flirEnabled && physics.reverserDeploy < 0.7;
     nozzleRig.exhaustVolProxy.visible = plumeOn;
     if (plumeOn) {
@@ -272,7 +270,6 @@ export function assembleTurbojetEngine(
     fuelSpray.abSprayUniforms.uTime.value = simClock;
     fuelSpray.abSprayUniforms.uAbLevel.value = flirEnabled ? 0.0 : physics.abZoneLevel;
 
-    // 20,000V Spark Plasma Arcs (Core Combustor + Afterburner Torch)
     const abTorchFlash = physics.abTorchActive ? Math.max(0.75, physics.sparkFlash) : 0.0;
     updateSparkPlasmaArcs(sparkRigs, mats, physics.sparkFlash, abTorchFlash);
   };
