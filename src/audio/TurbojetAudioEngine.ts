@@ -6,8 +6,8 @@ import { SpatialAcousticField, type SpatialAcousticMetrics } from './SpatialAcou
 import { TurbojetAcousticLayers } from './acousticLayers';
 
 export interface SpectrumSnapshot {
-  bins: Uint8Array;
-  waterfall: Uint8Array[];
+  bins: Uint8Array<ArrayBuffer>;
+  waterfall: Uint8Array<ArrayBuffer>[];
   live: boolean;
   metrics: SpatialAcousticMetrics;
 }
@@ -24,14 +24,15 @@ export class TurbojetAudioEngine {
   private ctx: AudioContext | null = null;
   private field: SpatialAcousticField | null = null;
   private layers: TurbojetAcousticLayers | null = null;
-  private readonly fallbackBins = new Uint8Array(128);
-  private readonly waterfallRows: Uint8Array[] = [];
+  private readonly fallbackBins: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(128));
+  private readonly waterfallRows: Uint8Array<ArrayBuffer>[] = [];
   private readonly maxWaterfallRows = 28;
   private waterfallAccum = 0;
 
   public init(): void {
     if (this.ctx) return;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     this.ctx = new AudioCtx();
     this.field = new SpatialAcousticField(this.ctx);
     this.layers = new TurbojetAcousticLayers(this.ctx, this.field);
@@ -99,7 +100,7 @@ export class TurbojetAudioEngine {
     if (this.waterfallAccum >= 0.065) {
       this.waterfallAccum = 0;
       this.field.analyser.getByteFrequencyData(this.field.fftBins);
-      const row = new Uint8Array(64);
+      const row = new Uint8Array(new ArrayBuffer(64));
       for (let i = 0; i < 64; i++) row[i] = this.field.fftBins[i * 2];
       this.waterfallRows.unshift(row);
       if (this.waterfallRows.length > this.maxWaterfallRows) this.waterfallRows.pop();
@@ -117,21 +118,22 @@ export class TurbojetAudioEngine {
       };
     }
 
-    // Synthetic physics-coupled fallback spectrum when audio is muted
     const n1f = p.n1Pct / 100;
     const n2f = p.n2Pct / 100;
     const ab = p.abZoneLevel;
     const jet = p.flameIntensity;
     for (let i = 0; i < 64; i++) {
       const fNorm = i / 63;
-      const abSub = (jet * 130 + ab * 115) * Math.exp(-fNorm * 4.5) * (0.86 + 0.14 * Math.sin(nowSec * 16 + i * 1.4));
+      const abSub =
+        (jet * 130 + ab * 115) * Math.exp(-fNorm * 4.5) * (0.86 + 0.14 * Math.sin(nowSec * 16 + i * 1.4));
       const hpcWhistle = Math.exp(-Math.pow((fNorm - (0.34 + n2f * 0.36)) * 20, 2)) * n2f * 145;
       const lpcBpf = Math.exp(-Math.pow((fNorm - (0.14 + n1f * 0.18)) * 18, 2)) * n1f * 105;
-      const machCrackle = Math.exp(-Math.pow((fNorm - 0.72) * 8, 2)) * smoothstep(1.05, 2.0, p.Mj) * (jet * 75 + ab * 90);
+      const machCrackle =
+        Math.exp(-Math.pow((fNorm - 0.72) * 8, 2)) * smoothstep(1.05, 2.0, p.Mj) * (jet * 75 + ab * 90);
       this.fallbackBins[i] = clamp(Math.round(8 + abSub + hpcWhistle + lpcBpf + machCrackle), 0, 255);
     }
     if (this.waterfallRows.length === 0 || Math.floor(nowSec * 15) % 2 === 0) {
-      const row = new Uint8Array(64);
+      const row = new Uint8Array(new ArrayBuffer(64));
       for (let i = 0; i < 64; i++) row[i] = this.fallbackBins[i];
       this.waterfallRows.unshift(row);
       if (this.waterfallRows.length > this.maxWaterfallRows) this.waterfallRows.pop();

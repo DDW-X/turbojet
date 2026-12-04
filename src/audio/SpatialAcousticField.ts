@@ -16,24 +16,13 @@ export interface SpatialAcousticMetrics {
 
 /**
  * 10-Dimensional+ HRTF Binaural Spatializer & Atmospheric Acoustic Field
- *
- * Implements:
- * 1-2. 360-deg Azimuth & +-90-deg Elevation via Web Audio HRTF PannerNodes + 3D AudioListener
- * 3. Radial Distance Attenuation & Near-Field Proximity Sub-Bass Boost
- * 4. Authentic NASA Directional Polar Radiation Lobes (Forward, Lateral, 45-deg Mach Cone, Direct Aft)
- * 5. Real-Time Kinematic Doppler Shift
- * 6. Atmospheric Absorption Low-Pass Filter coupled to Distance & ISA Density
- * 7. 4-Zone Multi-Emitter Spatialization (Inlet, Compressor/AGB, Combustor/AB, Exhaust Shear Layer)
- * 8. Procedural Stereo Impulse-Response Convolver (Open Test Stand vs Studio Cyclorama)
- * 9. Continuous Time-Scale / Phantom Slow-Motion Pitch Warping
- * 10. Non-Linear Shockwave Asymmetric Waveshaper + Master Brickwall Limiter
  */
 export class SpatialAcousticField {
   public readonly ctx: AudioContext;
   public readonly masterGain: GainNode;
   public readonly mediaDest: MediaStreamAudioDestinationNode | null;
   public readonly analyser: AnalyserNode;
-  public readonly fftBins: Uint8Array;
+  public readonly fftBins: Uint8Array<ArrayBuffer>;
 
   public readonly inletBus: GainNode;
   public readonly coreBus: GainNode;
@@ -86,7 +75,7 @@ export class SpatialAcousticField {
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 512;
     this.analyser.smoothingTimeConstant = 0.76;
-    this.fftBins = new Uint8Array(this.analyser.frequencyBinCount);
+    this.fftBins = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
 
     // Master broadcast brickwall limiter
     this.masterLimiter = ctx.createDynamicsCompressor();
@@ -185,10 +174,9 @@ export class SpatialAcousticField {
 
   private _createAsymmetricShaper(drive: number): WaveShaperNode {
     const n = 512;
-    const curve = new Float32Array(n);
+    const curve = new Float32Array(new ArrayBuffer(n * 4));
     for (let i = 0; i < n; i++) {
       const x = (i * 2) / n - 1;
-      // Asymmetric compression mimics steep supersonic N-wave pressure rise
       curve[i] = Math.tanh(x * drive + 0.16 * x * x * Math.sign(x));
     }
     const ws = this.ctx.createWaveShaper();
@@ -207,10 +195,12 @@ export class SpatialAcousticField {
       let lp = 0;
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        const decay = mode === 'open_stand' ? Math.pow(1 - t, 3.6) * Math.exp(-t * 6.5) : Math.pow(1 - t, 2.0) * Math.exp(-t * 3.0);
+        const decay =
+          mode === 'open_stand'
+            ? Math.pow(1 - t, 3.6) * Math.exp(-t * 6.5)
+            : Math.pow(1 - t, 2.0) * Math.exp(-t * 3.0);
         const w = (Math.random() * 2 - 1) * decay;
         lp = lp * (mode === 'open_stand' ? 0.78 : 0.64) + w * (mode === 'open_stand' ? 0.22 : 0.36);
-        // Distinct concrete tarmac ground reflection at ~14ms
         if (i === Math.floor(sr * 0.014)) d[i] = 0.42;
         else d[i] = lp;
       }
@@ -237,7 +227,6 @@ export class SpatialAcousticField {
     const now = this.ctx.currentTime;
     const pos = camera.position;
 
-    // Sync Web Audio 3D Listener to Three.js Camera
     camera.getWorldDirection(this.camFwd);
     this.camUp.copy(camera.up).applyQuaternion(camera.quaternion).normalize();
 
@@ -254,7 +243,6 @@ export class SpatialAcousticField {
       listener.upZ.setTargetAtTime(this.camUp.z, now, 0.02);
     }
 
-    // Kinematic Doppler Shift from relative camera velocity
     const dist = Math.max(0.6, pos.length());
     let radialVel = 0.0;
     if (this.hasPrevCam && dt > 1e-4) {
@@ -266,35 +254,30 @@ export class SpatialAcousticField {
 
     const cSound = 340.0;
     const camDoppler = clamp(cSound / Math.max(240, cSound + radialVel * 2.2), 0.84, 1.18);
-    // Subtle flight Mach aerodynamic pitch shift when listener is forward vs aft
     const angleFromInletRad = Math.acos(clamp(-pos.x / dist, -1, 1));
     const angleDeg = THREE.MathUtils.radToDeg(angleFromInletRad);
     const machShift = 1.0 + Math.cos(angleFromInletRad) * Math.min(0.18, flightMach * 0.055);
     const dopplerFactor = clamp(camDoppler * machShift, 0.78, 1.28);
 
-    // 4 NASA Directional Polar Radiation Lobes
-    // Forward cone (0-55 deg): Compressor whine & inlet shock buzz
     const forwardLobe = clamp(1.0 - Math.max(0, angleDeg - 18) / 88.0, 0.16, 1.0);
-    // Lateral cone (60-115 deg): Mechanical AGB/shaft/casing resonance
     const lateralLobe = Math.exp(-Math.pow((angleDeg - 88) / 42.0, 2.0));
-    // Rear Mach-Wave Cone (120-155 deg, peaking at 136 deg = 44 deg off jet axis): Max Mach Crackle & BBSAN!
     const machConeLobe = clamp(0.28 + 0.92 * Math.exp(-Math.pow((angleDeg - 136) / 26.0, 2.0)), 0.25, 1.20);
-    // Directly aft (165-180 deg): Deep refracted sub-bass core roar (high-freq cone of silence)
     const aftSubLobe = clamp(0.32 + 0.78 * Math.exp(-Math.pow((angleDeg - 172) / 36.0, 2.0)), 0.30, 1.10);
 
-    // Apply lobe weighting to the 4 spatialized buses
     const densityScale = clamp(Math.pow(rho0 / 1.225, 0.38), 0.38, 1.12);
     this.inletBus.gain.setTargetAtTime((0.38 + 0.78 * forwardLobe) * densityScale, now, 0.05);
     this.coreBus.gain.setTargetAtTime((0.42 + 0.65 * lateralLobe) * densityScale, now, 0.05);
     this.reheatBus.gain.setTargetAtTime((0.48 + 0.65 * Math.max(lateralLobe, machConeLobe)) * densityScale, now, 0.05);
     this.exhaustBus.gain.setTargetAtTime((0.45 + 0.85 * Math.max(machConeLobe, aftSubLobe)) * densityScale, now, 0.05);
 
-    // Atmospheric absorption (distance + altitude density + cone-of-silence aft dip)
     const aftDip = angleDeg > 160 ? 1.0 - ((angleDeg - 160) / 20) * 0.42 : 1.0;
-    const airCutoffHz = clamp((16800 - dist * 540) * clamp(0.55 + 0.45 * densityScale, 0.55, 1.05) * aftDip, 1450, 17500);
+    const airCutoffHz = clamp(
+      (16800 - dist * 540) * clamp(0.55 + 0.45 * densityScale, 0.55, 1.05) * aftDip,
+      1450,
+      17500
+    );
     this.airAbsorptionFilter.frequency.setTargetAtTime(airCutoffHz, now, 0.07);
 
-    // Near-field proximity chest-thump sub-bass boost
     const proxDb = clamp(2.0 + (1.0 - clamp((dist - 2.0) / 10.0, 0, 1)) * 4.5 + abLevel * 3.5, 1.5, 10.0);
     this.proximitySubShelf.gain.setTargetAtTime(proxDb, now, 0.08);
 
